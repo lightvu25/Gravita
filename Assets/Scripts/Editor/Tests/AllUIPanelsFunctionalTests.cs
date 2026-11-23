@@ -201,7 +201,11 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
         backdropGo.AddComponent<Image>();
         SetPrivateField(uiMgr, "glitchBackdrop", backdropRt);
 
-        // Create and register Screen panels (Map, Runner, Powerups, Achievement) + Popup panels (Shop, Mission, Setting, CoinBonus, DailyReward, Login, Pause, Result, Revive, BlindBox)
+        // Create and register Screen panels (Shop, Powerups, Map, Runner, Event) + Popup panels (Achievement, Mission, Setting, CoinBonus, DailyReward, Login, Pause, Result, Revive, BlindBox, EventDetail)
+        var shopGo = CreateTestGameObject("ShopOverlay");
+        shopGo.AddComponent<RectTransform>();
+        shopGo.AddComponent<ShopUI>();
+
         var mapGo = CreateTestGameObject("CampaignMapOverlay");
         mapGo.AddComponent<RectTransform>();
         var mapUI = mapGo.AddComponent<CampaignMapUI>();
@@ -260,10 +264,12 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
 
         var mappings = new List<UIManager.UIPanelMapping>
         {
+            new UIManager.UIPanelMapping { panelType = UIPanelType.Shop, panelObject = shopGo, layer = UILayer.Screen },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Map, panelObject = mapGo, layer = UILayer.Screen },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Runner, panelObject = runnerGo, layer = UILayer.Screen },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Powerups, panelObject = powerupGo, layer = UILayer.Screen },
-            new UIManager.UIPanelMapping { panelType = UIPanelType.Achievement, panelObject = achGo, layer = UILayer.Screen },
+            // Deliberately seed legacy Achievement scene flags (Screen / disableGlitchBackdrop=true) to confirm UIManager normalizes Achievement to Popup.
+            new UIManager.UIPanelMapping { panelType = UIPanelType.Achievement, panelObject = achGo, layer = UILayer.Screen, disableGlitchBackdrop = true },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Event, panelObject = eventGo, layer = UILayer.Screen },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Mission, panelObject = missionGo, layer = UILayer.Popup },
             new UIManager.UIPanelMapping { panelType = UIPanelType.CoinBonus, panelObject = coinBonusGo, layer = UILayer.Popup },
@@ -279,7 +285,7 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
         SetPrivateField(uiMgr, "panelMappings", mappings);
         InvokeLifecycleIfPresent(uiMgr, "Awake");
 
-        // 1. Test Screen switching (Map -> Runner -> Powerups -> Achievement -> Event) never activates GlitchBackdrop
+        // 1. Test Screen switching (Map -> Runner -> Powerups -> Shop -> Event) never activates GlitchBackdrop
         uiMgr.ShowScreen(UIPanelType.Map);
         Assert.AreEqual(UIPanelType.Map, uiMgr.CurrentScreen);
         Assert.IsFalse(backdropGo.activeSelf);
@@ -292,17 +298,18 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
         Assert.AreEqual(UIPanelType.Powerups, uiMgr.CurrentScreen);
         Assert.IsFalse(backdropGo.activeSelf);
 
-        uiMgr.ShowScreen(UIPanelType.Achievement);
-        Assert.AreEqual(UIPanelType.Achievement, uiMgr.CurrentScreen);
+        uiMgr.ShowScreen(UIPanelType.Shop);
+        Assert.AreEqual(UIPanelType.Shop, uiMgr.CurrentScreen);
         Assert.IsFalse(backdropGo.activeSelf);
 
         uiMgr.ShowScreen(UIPanelType.Event);
         Assert.AreEqual(UIPanelType.Event, uiMgr.CurrentScreen);
         Assert.IsFalse(backdropGo.activeSelf);
 
-        // 2. Test Popup opening (Mission, CoinBonus, DailyReward, Login, Pause, Result, BlindBox, EventDetail) activates GlitchBackdrop
+        // 2. Test Popup opening (Achievement, Mission, CoinBonus, DailyReward, Login, Pause, Result, BlindBox, EventDetail) activates GlitchBackdrop
         UIPanelType[] popupsToVerify =
         {
+            UIPanelType.Achievement,
             UIPanelType.Mission,
             UIPanelType.CoinBonus,
             UIPanelType.DailyReward,
@@ -324,38 +331,48 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
 
         Assert.IsFalse(backdropGo.activeSelf, "GlitchBackdrop must hide when all popups are closed.");
 
-        // 3. Test MainMenuUI keeps Mission / Chest (BlindBox) / Shop icons visible across all tabs
+        // 3. Test MainMenuUI keeps Mission / Chest (BlindBox) / Achievement icons visible across all 5 tabs [Shop | Powerups | Map | Runner | Event]
         var mainMenuGo = CreateTestGameObject("MainMenuScreen");
         var mainMenuUI = mainMenuGo.AddComponent<MainMenuUI>();
+        var shopTabBtn = CreateTestButton("ShopTabBtn", mainMenuGo.transform);
+        var powerTabBtn = CreateTestButton("PowerTabBtn", mainMenuGo.transform);
         var mapTabBtn = CreateTestButton("MapTabBtn", mainMenuGo.transform);
         var runnerTabBtn = CreateTestButton("RunnerTabBtn", mainMenuGo.transform);
-        var powerTabBtn = CreateTestButton("PowerTabBtn", mainMenuGo.transform);
-        var achTabBtn = CreateTestButton("AchTabBtn", mainMenuGo.transform);
-        var multiTabBtn = CreateTestButton("MultiTabBtn", mainMenuGo.transform);
+        var eventsTabBtn = CreateTestButton("EventsTabBtn", mainMenuGo.transform);
         var missionIconBtn = CreateTestButton("MissionIconBtn", mainMenuGo.transform);
         var chestIconBtn = CreateTestButton("ChestIconBtn", mainMenuGo.transform);
-        var shopIconBtn = CreateTestButton("ShopIconBtn", mainMenuGo.transform);
+        var achIconBtn = CreateTestButton("AchievementIconBtn", mainMenuGo.transform);
 
+        SetPrivateField(mainMenuUI, "shopTabButton", shopTabBtn);
+        SetPrivateField(mainMenuUI, "powerupsTabButton", powerTabBtn);
         SetPrivateField(mainMenuUI, "mapTabButton", mapTabBtn);
         SetPrivateField(mainMenuUI, "runnerTabButton", runnerTabBtn);
-        SetPrivateField(mainMenuUI, "powerupsTabButton", powerTabBtn);
-        SetPrivateField(mainMenuUI, "achievementTabButton", achTabBtn);
-        SetPrivateField(mainMenuUI, "eventsTabButton", multiTabBtn);
+        SetPrivateField(mainMenuUI, "eventsTabButton", eventsTabBtn);
         SetPrivateField(mainMenuUI, "dailyRewardButton", missionIconBtn);
         SetPrivateField(mainMenuUI, "blindBoxButton", chestIconBtn);
-        SetPrivateField(mainMenuUI, "shopButton", shopIconBtn);
+        SetPrivateField(mainMenuUI, "achievementButton", achIconBtn);
 
         InvokeLifecycleIfPresent(mainMenuUI, "Awake");
         InvokeLifecycleIfPresent(mainMenuUI, "Start");
 
-        Button[] allTabButtons = { mapTabBtn, runnerTabBtn, powerTabBtn, achTabBtn, multiTabBtn };
+        Button[] allTabButtons = { shopTabBtn, powerTabBtn, mapTabBtn, runnerTabBtn, eventsTabBtn };
         foreach (Button tabBtn in allTabButtons)
         {
             tabBtn.onClick.Invoke();
             Assert.IsTrue(missionIconBtn.gameObject.activeSelf, $"Mission icon should remain visible on {tabBtn.name}.");
             Assert.IsTrue(chestIconBtn.gameObject.activeSelf, $"Chest icon should remain visible on {tabBtn.name}.");
-            Assert.IsTrue(shopIconBtn.gameObject.activeSelf, $"Shop icon should remain visible on {tabBtn.name}.");
+            Assert.IsTrue(achIconBtn.gameObject.activeSelf, $"Achievement icon should remain visible on {tabBtn.name}.");
         }
+
+        shopTabBtn.onClick.Invoke();
+        Assert.AreEqual(UIPanelType.Shop, uiMgr.CurrentScreen, "Shop bottom tab must open Shop on Screen layer.");
+        Assert.IsFalse(backdropGo.activeSelf);
+
+        achIconBtn.onClick.Invoke();
+        Assert.IsTrue(uiMgr.IsPanelOpen(UIPanelType.Achievement), "Achievement side button must open Achievement as Popup.");
+        Assert.IsTrue(backdropGo.activeSelf);
+        uiMgr.ClosePanelIfOpen(UIPanelType.Achievement);
+        Assert.IsFalse(backdropGo.activeSelf);
 
         Time.timeScale = 1f;
     }

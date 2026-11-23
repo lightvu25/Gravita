@@ -275,10 +275,19 @@ public class ShopUI : MonoBehaviour, IUIPanel
         GameHaptics.Play(HapticEvent.UISelect);
         UIAudio.Play(UISoundType.ButtonClick);
 
-        if (UIManager.Instance != null && UIManager.Instance.IsPanelOpen(UIPanelType.Shop))
-            UIManager.Instance.ClosePanelIfOpen(UIPanelType.Shop);
+        if (UIManager.Instance != null)
+        {
+            if (UIManager.Instance.CurrentScreen == UIPanelType.Shop)
+                UIManager.Instance.ShowScreen(UIPanelType.Map);
+            else if (UIManager.Instance.IsPanelOpen(UIPanelType.Shop))
+                UIManager.Instance.ClosePanelIfOpen(UIPanelType.Shop);
+            else
+                CloseShop();
+        }
         else
+        {
             CloseShop();
+        }
     }
 
     public void Show() => OpenShop();

@@ -24,6 +24,8 @@ Tệp cấu hình này ghi nhớ toàn bộ **162 skills** trong `.agents/skills
    - Mọi tween trên UI phải gọi `.DOKill()` trước khi tạo mới, gắn `.SetUpdate(true)` (để vẫn chạy mượt khi `Time.timeScale == 0` lúc Pause) và `.SetLink(gameObject)` (tự hủy an toàn khi object bị Destroy).
 5. **Quy chuẩn Dữ liệu `ScriptableObject` (`unity-scriptableobjects`)**:
    - Mọi cấu hình nhiệm vụ (`MissionDefinition`), mốc thưởng tuần (`MissionMilestoneDefinition`), vật phẩm cửa hàng (`ShopItemDefinition`), kỹ năng (`PowerUpData`), màn chơi (`LevelData`) phải tách thành `ScriptableObject` có `[CreateAssetMenu]` và校验 dữ liệu trong `OnValidate()`.
+6. **Đồng bộ Sơ đồ Kiến trúc Code `graphify` (`graphify-out/`)**:
+   - **BẮT BUỘC** mỗi khi thêm mới, chỉnh sửa hoặc xóa bất kỳ file code C# nào trong dự án (`Assets/Scripts/`), phải chạy cập nhật lại sơ đồ code `graphify` (`"<python_trong_graphify-out/.graphify_python>" -m graphify update . --force`) ngay sau khi sửa code để giữ `graphify-out/graph.json`, `graphify-out/GRAPH_REPORT.md` và `graphify-out/graph.html` luôn đồng bộ với codebase.
 
 ---
 

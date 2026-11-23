@@ -58,6 +58,7 @@
     <Compile Include="Assets\Editor\PowerUpDataEditorTool.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\Economy\CosmeticAndShopTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\MazeGen\MazePatternTests.cs" />
+    <Compile Include="Assets\Scripts\Editor\Events\GameEventDefinitionEditor.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\Economy\SaveAndTransactionLedgerTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\Economy\MissionAndClockGuardTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\MazeGen\MazeReferenceMapsTests.cs" />

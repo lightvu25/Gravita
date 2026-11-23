@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -17,6 +18,7 @@ public interface IPlayGamesBackend
     Task<bool> WriteSavedGameJsonAsync(string slotName, string json);
     Task<bool> UnlockAchievementAsync(string gpgsId);
     Task<bool> ReportScoreAsync(string gpgsLeaderboardId, long score);
+    Task<IReadOnlyList<PlayGamesLeaderboardEntry>> LoadLeaderboardEntriesAsync(string gpgsLeaderboardId, int maxCount = 20);
     void ShowAchievementsUI();
     void ShowLeaderboardsUI(string gpgsLeaderboardId = null);
 }

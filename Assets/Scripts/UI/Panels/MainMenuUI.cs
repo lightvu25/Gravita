@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using DG.Tweening;
 using TMPro;
 using UnityEngine;
@@ -6,7 +7,7 @@ using UnityEngine.UI;
 
 public class MainMenuUI : MonoBehaviour, IUIPanel
 {
-    private enum Tab { Map, Runner, Powerups, Achievement, Event }
+    private enum Tab { Shop, Powerups, Map, Runner, Event }
 
     [Header("System References")]
     [SerializeField] private RunnerUI runnerUI;
@@ -25,18 +26,18 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
     [SerializeField] private TMP_Text gemsText;
 
     [Header("Tab Bar")]
-    [SerializeField] private Button mapTabButton;
-    [FormerlySerializedAs("shopTabButton")]
-    [SerializeField] private Button runnerTabButton;
-    [SerializeField] private Button powerupsTabButton;
-    // Named distinctly from legacy YAML key 'eventTabButton' so [FormerlySerializedAs] migrates
-    // AchievementTabBtn cleanly without colliding with the new Event slot ('multiplayerTabButton').
+    // Preserves legacy AchievementTabBtn reference while moving Shop into the primary 5-tab bar.
+    [FormerlySerializedAs("achievementTabButton")]
     [FormerlySerializedAs("eventTabButton")]
-    [SerializeField] private Button achievementTabButton;
+    [SerializeField] private Button shopTabButton;
+    [SerializeField] private Button powerupsTabButton;
+    [SerializeField] private Button mapTabButton;
+    [SerializeField] private Button runnerTabButton;
     [FormerlySerializedAs("multiplayerTabButton")]
     [SerializeField] private Button eventsTabButton;
 
-    [SerializeField, Min(1f)] private float selectedTabScale = 1.3f;
+    [SerializeField] private float selectedTabWidth = 180f;
+    [SerializeField] private float selectedTabHeight = 180f;
     [SerializeField] private float tabScaleTweenDuration = 0.2f;
 
     [Header("Side Buttons")]
@@ -46,12 +47,14 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
     [FormerlySerializedAs("visitorButton")]
     [SerializeField] private Button bonusButton;
     [SerializeField] private Button blindBoxButton;
-    [SerializeField] private Button shopButton;
+    [FormerlySerializedAs("shopButton")]
+    [SerializeField] private Button achievementButton;
 
     [Header("Optional Animation (Leave Empty for No Panel Animation)")]
     [SerializeField] private UIPanelAnimator panelAnimator;
 
     private Tab currentTab = Tab.Map;
+    private readonly Dictionary<Button, Vector2> defaultTabSizes = new Dictionary<Button, Vector2>();
     private bool buttonsBound;
     private bool economySubscribed;
     private bool progressionSubscribed;
@@ -144,17 +147,17 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
         if (buttonsBound) return;
         buttonsBound = true;
 
+        if (shopTabButton != null) shopTabButton.onClick.AddListener(OnShopTabClicked);
+        if (powerupsTabButton != null) powerupsTabButton.onClick.AddListener(OnPowerupsTabClicked);
         if (mapTabButton != null) mapTabButton.onClick.AddListener(OnMapTabClicked);
         if (runnerTabButton != null) runnerTabButton.onClick.AddListener(OnRunnerTabClicked);
-        if (powerupsTabButton != null) powerupsTabButton.onClick.AddListener(OnPowerupsTabClicked);
-        if (achievementTabButton != null) achievementTabButton.onClick.AddListener(OnAchievementTabClicked);
         if (eventsTabButton != null) eventsTabButton.onClick.AddListener(OnEventTabClicked);
         if (settingButton != null) settingButton.onClick.AddListener(OnSettingClicked);
         if (missionButton != null) missionButton.onClick.AddListener(OnMissionClicked);
         if (dailyRewardButton != null && dailyRewardButton != missionButton) dailyRewardButton.onClick.AddListener(OnDailyRewardClicked);
         if (bonusButton != null) bonusButton.onClick.AddListener(OnBonusClicked);
         if (blindBoxButton != null) blindBoxButton.onClick.AddListener(OnBlindBoxClicked);
-        if (shopButton != null) shopButton.onClick.AddListener(OnShopClicked);
+        if (achievementButton != null) achievementButton.onClick.AddListener(OnAchievementClicked);
     }
 
     private void UnbindButtons()
@@ -162,17 +165,17 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
         if (!buttonsBound) return;
         buttonsBound = false;
 
+        if (shopTabButton != null) shopTabButton.onClick.RemoveListener(OnShopTabClicked);
+        if (powerupsTabButton != null) powerupsTabButton.onClick.RemoveListener(OnPowerupsTabClicked);
         if (mapTabButton != null) mapTabButton.onClick.RemoveListener(OnMapTabClicked);
         if (runnerTabButton != null) runnerTabButton.onClick.RemoveListener(OnRunnerTabClicked);
-        if (powerupsTabButton != null) powerupsTabButton.onClick.RemoveListener(OnPowerupsTabClicked);
-        if (achievementTabButton != null) achievementTabButton.onClick.RemoveListener(OnAchievementTabClicked);
         if (eventsTabButton != null) eventsTabButton.onClick.RemoveListener(OnEventTabClicked);
         if (settingButton != null) settingButton.onClick.RemoveListener(OnSettingClicked);
         if (missionButton != null) missionButton.onClick.RemoveListener(OnMissionClicked);
         if (dailyRewardButton != null && dailyRewardButton != missionButton) dailyRewardButton.onClick.RemoveListener(OnDailyRewardClicked);
         if (bonusButton != null) bonusButton.onClick.RemoveListener(OnBonusClicked);
         if (blindBoxButton != null) blindBoxButton.onClick.RemoveListener(OnBlindBoxClicked);
-        if (shopButton != null) shopButton.onClick.RemoveListener(OnShopClicked);
+        if (achievementButton != null) achievementButton.onClick.RemoveListener(OnAchievementClicked);
     }
 
     public void Show()
@@ -261,10 +264,10 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
         SelectTab(Tab.Powerups, playSound: true);
     }
 
-    private void OnAchievementTabClicked()
+    private void OnShopTabClicked()
     {
         GameHaptics.Play(HapticEvent.UISelect);
-        SelectTab(Tab.Achievement, playSound: true);
+        SelectTab(Tab.Shop, playSound: true);
     }
 
     private void OnEventTabClicked()
@@ -342,8 +345,8 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
         if (dailyRewardButton != null)
             dailyRewardButton.gameObject.SetActive(showSideButtons);
 
-        if (shopButton != null)
-            shopButton.gameObject.SetActive(showSideButtons);
+        if (achievementButton != null)
+            achievementButton.gameObject.SetActive(showSideButtons);
 
         if (bonusButton != null && bonusButton != settingButton)
             bonusButton.gameObject.SetActive(showSideButtons);
@@ -356,10 +359,10 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
     {
         switch (tab)
         {
+            case Tab.Shop: return UIPanelType.Shop;
+            case Tab.Powerups: return UIPanelType.Powerups;
             case Tab.Map: return UIPanelType.Map;
             case Tab.Runner: return UIPanelType.Runner;
-            case Tab.Powerups: return UIPanelType.Powerups;
-            case Tab.Achievement: return UIPanelType.Achievement;
             case Tab.Event: return UIPanelType.Event;
             default: return UIPanelType.None;
         }
@@ -369,17 +372,17 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
     {
         switch (type)
         {
+            case UIPanelType.Shop:
+                tab = Tab.Shop;
+                return true;
+            case UIPanelType.Powerups:
+                tab = Tab.Powerups;
+                return true;
             case UIPanelType.Map:
                 tab = Tab.Map;
                 return true;
             case UIPanelType.Runner:
                 tab = Tab.Runner;
-                return true;
-            case UIPanelType.Powerups:
-                tab = Tab.Powerups;
-                return true;
-            case UIPanelType.Achievement:
-                tab = Tab.Achievement;
                 return true;
             case UIPanelType.Event:
                 tab = Tab.Event;
@@ -392,20 +395,31 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
 
     private void UpdateTabVisuals()
     {
-        ScaleTab(mapTabButton, currentTab == Tab.Map);
-        ScaleTab(runnerTabButton, currentTab == Tab.Runner);
-        ScaleTab(powerupsTabButton, currentTab == Tab.Powerups);
-        ScaleTab(achievementTabButton, currentTab == Tab.Achievement);
-        ScaleTab(eventsTabButton, currentTab == Tab.Event);
+        ResizeTab(shopTabButton, currentTab == Tab.Shop);
+        ResizeTab(powerupsTabButton, currentTab == Tab.Powerups);
+        ResizeTab(mapTabButton, currentTab == Tab.Map);
+        ResizeTab(runnerTabButton, currentTab == Tab.Runner);
+        ResizeTab(eventsTabButton, currentTab == Tab.Event);
     }
 
-    private void ScaleTab(Button button, bool selected)
+    private void ResizeTab(Button button, bool selected)
     {
         if (button == null) return;
-        float s = selected ? selectedTabScale : 1f;
-        button.transform.DOKill();
-        button.transform
-            .DOScale(s, tabScaleTweenDuration)
+        if (!(button.transform is RectTransform rectTransform)) return;
+
+        if (!defaultTabSizes.TryGetValue(button, out Vector2 defaultSize))
+        {
+            defaultSize = rectTransform.sizeDelta;
+            defaultTabSizes[button] = defaultSize;
+        }
+
+        Vector2 targetSize = selected
+            ? new Vector2(selectedTabWidth, selectedTabHeight)
+            : defaultSize;
+
+        rectTransform.DOKill();
+        rectTransform
+            .DOSizeDelta(targetSize, tabScaleTweenDuration)
             .SetEase(selected ? Ease.OutBack : Ease.OutQuad)
             .SetUpdate(true)
             .SetLink(button.gameObject);
@@ -520,12 +534,12 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
             UIManager.Instance.PushPopup(UIPanelType.BlindBox);
     }
 
-    private void OnShopClicked()
+    private void OnAchievementClicked()
     {
         GameHaptics.Play(HapticEvent.UISelect);
         UIAudio.Play(UISoundType.ButtonClick);
         if (UIManager.Instance != null)
-            UIManager.Instance.PushPopup(UIPanelType.Shop);
+            UIManager.Instance.PushPopup(UIPanelType.Achievement);
     }
 
     private void HandleRunnerClosed()

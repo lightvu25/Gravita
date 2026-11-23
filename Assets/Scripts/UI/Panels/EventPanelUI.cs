@@ -4,8 +4,8 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Live-Ops Events Screen Overlay (<see cref="UIPanelType.Event"/>) hosted in MainMenu's TabBar.
-/// Displays scrollable event banners (image, title, description, days left) and opens the
-/// banner's target UI (defaulting to <see cref="EventDetailPopupUI"/>).
+/// Displays scrollable event banners (background, icon, title, countdown, reward) and opens the
+/// event's detail popup or target action.
 /// </summary>
 public class EventPanelUI : MonoBehaviour, IUIPanel
 {
@@ -59,6 +59,13 @@ public class EventPanelUI : MonoBehaviour, IUIPanel
     public void Show()
     {
         BindButtons();
+        if (eventDetailPopup != null
+            && (UIManager.Instance == null || !UIManager.Instance.IsPanelOpen(UIPanelType.EventDetail))
+            && eventDetailPopup.gameObject.activeSelf)
+        {
+            eventDetailPopup.gameObject.SetActive(false);
+        }
+
         if (panelAnimator != null)
             panelAnimator.PlayIn();
         else
@@ -136,12 +143,6 @@ public class EventPanelUI : MonoBehaviour, IUIPanel
         GameHaptics.Play(HapticEvent.UISelect);
         UIAudio.Play(UISoundType.ButtonClick);
 
-        if (card.OptionalCustomTargetPanel != null)
-        {
-            card.OptionalCustomTargetPanel.SetActive(true);
-            return;
-        }
-
         GameEventDefinition def = card.EventDefinition;
         if (def.BannerAction == EventBannerActionType.OpenEventDetailPopup)
         {
@@ -163,10 +164,40 @@ public class EventPanelUI : MonoBehaviour, IUIPanel
         EventDetailPopupUI.ExecuteEventAction(def.BannerAction, def.CtaTargetPanel, def.CtaRunnerMode);
     }
 
+    private bool IsDetailPopupCloseButton(Button candidate)
+    {
+        if (candidate == null)
+            return false;
+
+        if (eventDetailPopup != null && candidate.transform.IsChildOf(eventDetailPopup.transform))
+            return true;
+
+        return candidate.GetComponentInParent<EventDetailPopupUI>(true) != null;
+    }
+
+    private bool IsDetailPopupOpen()
+    {
+        if (UIManager.Instance != null && UIManager.Instance.IsPanelOpen(UIPanelType.EventDetail))
+            return true;
+
+        return eventDetailPopup != null && eventDetailPopup.gameObject.activeSelf;
+    }
+
     private void OnCloseClicked()
     {
         GameHaptics.Play(HapticEvent.UISelect);
         UIAudio.Play(UISoundType.ButtonClick);
+
+        if (IsDetailPopupOpen())
+        {
+            if (UIManager.Instance != null && UIManager.Instance.IsPanelOpen(UIPanelType.EventDetail))
+                UIManager.Instance.ClosePanelIfOpen(UIPanelType.EventDetail);
+            else if (eventDetailPopup != null)
+                eventDetailPopup.Hide();
+
+            RefreshBanners();
+            return;
+        }
 
         if (UIManager.Instance != null && UIManager.Instance.IsPanelOpen(UIPanelType.Event))
             UIManager.Instance.ClosePanelIfOpen(UIPanelType.Event);
@@ -180,7 +211,7 @@ public class EventPanelUI : MonoBehaviour, IUIPanel
             return;
         buttonsBound = true;
 
-        if (closeButton != null)
+        if (closeButton != null && !IsDetailPopupCloseButton(closeButton))
             closeButton.onClick.AddListener(OnCloseClicked);
     }
 

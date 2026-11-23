@@ -14,16 +14,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GameEventDefinition
   eventId: event_neon_maze_rush
   title: NEON MAZE RUSH
-  bannerDescription: Conquer stitched Maze Runner rooms for bonus coins & power charges.
   detailRulesText: Dive into Maze Runner mode and clear stitched rooms continuously
     without hitting traps. Reach each room milestone before the timer runs out to
     claim event rewards!
-  bannerSprite: {fileID: 0}
+  bannerBackgroundSprite: {fileID: 0}
+  bannerIconSprite: {fileID: 0}
   detailBannerSprite: {fileID: 0}
+  bannerRewardAmount: 100
+  bannerRewardIcon: {fileID: 9129518976865312520, guid: 6bb91eb172f65c54db725588800d7c94, type: 3}
   useFixedDateSchedule: 0
   startDateIso: 
   durationDays: 7
   hideWhenExpired: 0
+  gameplayMode: 0
+  progressMode: 0
   bannerAction: 0
   ctaButtonLabel: PLAY MAZE RUNNER
   ctaActionType: 2
@@ -60,3 +64,16 @@ MonoBehaviour:
     rewardPowerUpId: breaker
     rewardCosmeticId: 
     rewardIcon: {fileID: 0}
+  eventLevels: []
+  perStageFirstClearCoins: 25
+  allowReplayAfterCompletion: 1
+  milestones: []
+  completionReward:
+    rewardType: 0
+    rewardAmount: 0
+    rewardPowerUpId: breaker
+    rewardCosmeticId: 
+    rewardIcon: {fileID: 0}
+  enableLeaderboard: 0
+  leaderboardMetric: 0
+  leaderboardKey: 

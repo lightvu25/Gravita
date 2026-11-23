@@ -499,6 +499,12 @@ public class AnalyticsPlayGamesCloudSyncTests : EconomyTestHarnessBase
             return Task.FromResult(true);
         }
 
+        public Task<System.Collections.Generic.IReadOnlyList<PlayGamesLeaderboardEntry>> LoadLeaderboardEntriesAsync(string gpgsLeaderboardId, int maxCount = 20)
+        {
+            return Task.FromResult<System.Collections.Generic.IReadOnlyList<PlayGamesLeaderboardEntry>>(
+                Array.Empty<PlayGamesLeaderboardEntry>());
+        }
+
         public void ShowAchievementsUI() { }
         public void ShowLeaderboardsUI(string gpgsLeaderboardId = null) { }
     }

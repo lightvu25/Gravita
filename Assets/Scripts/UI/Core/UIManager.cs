@@ -112,6 +112,11 @@ public class UIManager : MonoBehaviour
                 mapping.layer = UILayer.Screen;
                 mapping.disableGlitchBackdrop = true;
             }
+            else if (mapping.panelType == UIPanelType.Achievement)
+            {
+                mapping.layer = UILayer.Popup;
+                mapping.disableGlitchBackdrop = false;
+            }
 
             panelsDict[mapping.panelType] = panel;
             mappingsDict[mapping.panelType] = mapping;
@@ -139,7 +144,7 @@ public class UIManager : MonoBehaviour
             case UIPanelType.Map:
             case UIPanelType.Runner:
             case UIPanelType.Powerups:
-            case UIPanelType.Achievement:
+            case UIPanelType.Shop:
             case UIPanelType.Event:
                 return true;
             default:

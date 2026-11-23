@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -6,6 +7,7 @@ using UnityEngine;
 using GooglePlayGames;
 using GooglePlayGames.BasicApi;
 using GooglePlayGames.BasicApi.SavedGame;
+using UnityEngine.SocialPlatforms;
 #endif
 
 /// <summary>
@@ -59,6 +61,8 @@ public sealed class UnsupportedPlayGamesBackend : IPlayGamesBackend
     public Task<bool> WriteSavedGameJsonAsync(string slotName, string json) => Task.FromResult(false);
     public Task<bool> UnlockAchievementAsync(string gpgsId) => Task.FromResult(false);
     public Task<bool> ReportScoreAsync(string gpgsLeaderboardId, long score) => Task.FromResult(false);
+    public Task<IReadOnlyList<PlayGamesLeaderboardEntry>> LoadLeaderboardEntriesAsync(string gpgsLeaderboardId, int maxCount = 20)
+        => Task.FromResult<IReadOnlyList<PlayGamesLeaderboardEntry>>(Array.Empty<PlayGamesLeaderboardEntry>());
     public void ShowAchievementsUI() { }
     public void ShowLeaderboardsUI(string gpgsLeaderboardId = null) { }
 }
@@ -229,6 +233,99 @@ public sealed class GooglePlayGamesNativeBackend : IPlayGamesBackend
             Debug.LogWarning($"[PlayGames] ReportScore failed: {ex.Message}");
             tcs.TrySetResult(false);
         }
+        return tcs.Task;
+    }
+
+    public Task<IReadOnlyList<PlayGamesLeaderboardEntry>> LoadLeaderboardEntriesAsync(string gpgsLeaderboardId, int maxCount = 20)
+    {
+        if (!IsAuthenticated || string.IsNullOrEmpty(gpgsLeaderboardId) || PlayGamesPlatform.Instance == null)
+            return Task.FromResult<IReadOnlyList<PlayGamesLeaderboardEntry>>(Array.Empty<PlayGamesLeaderboardEntry>());
+
+        var tcs = new TaskCompletionSource<IReadOnlyList<PlayGamesLeaderboardEntry>>();
+        try
+        {
+            ILeaderboard board = PlayGamesPlatform.Instance.CreateLeaderboard();
+            board.id = gpgsLeaderboardId;
+            board.range = new UnityEngine.SocialPlatforms.Range(1, Mathf.Clamp(maxCount, 1, 25));
+
+            board.LoadScores(ok =>
+            {
+                if (!ok || board.scores == null || board.scores.Length == 0)
+                {
+                    tcs.TrySetResult(Array.Empty<PlayGamesLeaderboardEntry>());
+                    return;
+                }
+
+                IScore[] scores = board.scores;
+                var userIdList = new List<string>(scores.Length);
+                var seenIds = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < scores.Length; i++)
+                {
+                    string uid = scores[i] != null ? scores[i].userID : null;
+                    if (!string.IsNullOrEmpty(uid) && seenIds.Add(uid))
+                        userIdList.Add(uid);
+                }
+
+                string localUserId = UserId;
+                void ResolveWithProfiles(IUserProfile[] profiles)
+                {
+                    var profileMap = new Dictionary<string, IUserProfile>(StringComparer.Ordinal);
+                    if (profiles != null)
+                    {
+                        for (int i = 0; i < profiles.Length; i++)
+                        {
+                            IUserProfile p = profiles[i];
+                            if (p != null && !string.IsNullOrEmpty(p.id))
+                                profileMap[p.id] = p;
+                        }
+                    }
+
+                    var entries = new PlayGamesLeaderboardEntry[scores.Length];
+                    for (int i = 0; i < scores.Length; i++)
+                    {
+                        IScore s = scores[i];
+                        if (s == null)
+                            continue;
+
+                        profileMap.TryGetValue(s.userID ?? string.Empty, out IUserProfile profile);
+                        entries[i] = new PlayGamesLeaderboardEntry
+                        {
+                            userId = s.userID,
+                            displayName = profile != null && !string.IsNullOrWhiteSpace(profile.userName)
+                                ? profile.userName
+                                : s.userID,
+                            score = s.value,
+                            rank = s.rank,
+                            avatarTexture = profile != null ? profile.image : null,
+                            isLocalPlayer = !string.IsNullOrEmpty(localUserId) && s.userID == localUserId
+                        };
+                    }
+
+                    tcs.TrySetResult(entries);
+                }
+
+                if (userIdList.Count == 0)
+                {
+                    ResolveWithProfiles(null);
+                    return;
+                }
+
+                try
+                {
+                    PlayGamesPlatform.Instance.LoadUsers(userIdList.ToArray(), ResolveWithProfiles);
+                }
+                catch
+                {
+                    ResolveWithProfiles(null);
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[PlayGames] LoadLeaderboardEntriesAsync failed: {ex.Message}");
+            tcs.TrySetResult(Array.Empty<PlayGamesLeaderboardEntry>());
+        }
+
         return tcs.Task;
     }
 
@@ -472,14 +569,18 @@ public class PlayGamesService : MonoBehaviour, IPlayGamesService
         }
     }
 
-    public async Task<bool> TryReportRunnerRecordAsync(RunnerModeKind mode, int scoreValue)
+    public Task<bool> TryReportRunnerRecordAsync(RunnerModeKind mode, int scoreValue)
+    {
+        return TryReportLeaderboardScoreAsync(PlayGamesConfig.GetLeaderboardKey(mode), scoreValue);
+    }
+
+    public async Task<bool> TryReportLeaderboardScoreAsync(string leaderboardKey, long scoreValue)
     {
         PlayGamesConfig config = PlayGamesConfig.Active;
-        if (config == null || !config.EnablePlayGames || !config.SyncLeaderboards || !IsAuthenticated || scoreValue <= 0)
+        if (config == null || !config.EnablePlayGames || !config.SyncLeaderboards || !IsAuthenticated || scoreValue <= 0L)
             return false;
 
-        string key = PlayGamesConfig.GetLeaderboardKey(mode);
-        if (!config.TryGetGpgsLeaderboardId(key, out string gpgsLeaderboardId))
+        if (string.IsNullOrWhiteSpace(leaderboardKey) || !config.TryGetGpgsLeaderboardId(leaderboardKey, out string gpgsLeaderboardId))
             return false;
 
         try
@@ -488,8 +589,30 @@ public class PlayGamesService : MonoBehaviour, IPlayGamesService
         }
         catch (Exception ex)
         {
-            Debug.LogWarning($"[PlayGamesService] Report score for '{key}' failed: {ex.Message}");
+            Debug.LogWarning($"[PlayGamesService] Report score for '{leaderboardKey}' failed: {ex.Message}");
             return false;
+        }
+    }
+
+    public async Task<IReadOnlyList<PlayGamesLeaderboardEntry>> LoadLeaderboardEntriesAsync(string leaderboardKey, int maxCount = 20)
+    {
+        PlayGamesConfig config = PlayGamesConfig.Active;
+        if (config == null || !config.EnablePlayGames || !config.SyncLeaderboards || !IsAuthenticated)
+            return Array.Empty<PlayGamesLeaderboardEntry>();
+
+        if (string.IsNullOrWhiteSpace(leaderboardKey) || !config.TryGetGpgsLeaderboardId(leaderboardKey, out string gpgsLeaderboardId))
+            return Array.Empty<PlayGamesLeaderboardEntry>();
+
+        try
+        {
+            IReadOnlyList<PlayGamesLeaderboardEntry> entries =
+                await Backend.LoadLeaderboardEntriesAsync(gpgsLeaderboardId, Mathf.Max(1, maxCount));
+            return entries ?? Array.Empty<PlayGamesLeaderboardEntry>();
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[PlayGamesService] Load leaderboard '{leaderboardKey}' failed: {ex.Message}");
+            return Array.Empty<PlayGamesLeaderboardEntry>();
         }
     }
 

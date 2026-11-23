@@ -14,15 +14,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GameEventDefinition
   eventId: event_sector_star_hunt
   title: SECTOR STAR HUNT
-  bannerDescription: Collect stars and shatter cracked bulkheads across Story stages.
   detailRulesText: Replay or advance through Campaign sectors to gather Stars, shatter
     Cracked Blocks, and beat levels cleanly without dying.
-  bannerSprite: {fileID: 0}
+  bannerBackgroundSprite: {fileID: 0}
+  bannerIconSprite: {fileID: 0}
   detailBannerSprite: {fileID: 0}
+  bannerRewardAmount: 15
+  bannerRewardIcon: {fileID: -860592171440846366, guid: 534caeb84b72e18438c2e3e2e7d5e0d3, type: 3}
   useFixedDateSchedule: 0
   startDateIso: 
   durationDays: 10
   hideWhenExpired: 0
+  gameplayMode: 0
+  progressMode: 0
   bannerAction: 0
   ctaButtonLabel: GO TO CAMPAIGN MAP
   ctaActionType: 1
@@ -59,3 +63,16 @@ MonoBehaviour:
     rewardPowerUpId: breaker
     rewardCosmeticId: 
     rewardIcon: {fileID: 0}
+  eventLevels: []
+  perStageFirstClearCoins: 25
+  allowReplayAfterCompletion: 1
+  milestones: []
+  completionReward:
+    rewardType: 0
+    rewardAmount: 0
+    rewardPowerUpId: breaker
+    rewardCosmeticId: 
+    rewardIcon: {fileID: 0}
+  enableLeaderboard: 0
+  leaderboardMetric: 0
+  leaderboardKey: 

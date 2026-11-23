@@ -4,12 +4,6 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// Dedicated UI Widget for a single Achievement row in <see cref="AchievementPanelUI"/>.
-/// Uses <see cref="Slider"/> for progression display, colors each character of <see cref="progressText"/>
-/// as the fill bar passes over it, and when claimed hides <see cref="claimButton"/>, shows
-/// <see cref="claimedTickImage"/>, shrinks the widget height, and moves it to the bottom.
-/// </summary>
 public class AchievementRowWidget : MonoBehaviour
 {
     [Header("Row Elements")]
@@ -260,7 +254,7 @@ public class AchievementRowWidget : MonoBehaviour
         }
 
         if (rewardText != null)
-            rewardText.text = achievementDefinition.GetFormattedRewardText() ?? string.Empty;
+            rewardText.text = achievementDefinition.RewardAmount.ToString();
 
         ApplyClaimButtonAndTickVisuals(complete, claimed, clampedProgress, safeTarget);
 

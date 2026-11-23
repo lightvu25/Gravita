@@ -369,6 +369,9 @@ public class CampaignMapUI : MonoBehaviour, IUIPanel
 
     private void HandleReturnToMap()
     {
+        if (flowController != null && flowController.IsReturningToEventScreen)
+            return;
+
         if (UIManager.Instance != null)
             UIManager.Instance.ShowScreen(UIPanelType.Map);
         else

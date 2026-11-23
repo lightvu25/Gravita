@@ -125,12 +125,22 @@ public class LevelFlowController : MonoBehaviour
     private LevelState currentState = LevelState.Idle;
     private LevelRoot  currentRoot;
     private MazeRunnerService activeRunnerService;
+    private GameEventDefinition activeEventDefinition;
+    private int activeEventStageIndex = -1;
+    private bool isReturningToEventScreen;
 
     public LevelState  CurrentState   => currentState;
     public LevelData   CurrentLevelData => levelData;
     public LevelRoot   CurrentRoot    => currentRoot;
     public MazeRunnerService ActiveRunnerService => activeRunnerService;
     public bool        IsRunnerModeActive => activeRunnerService != null && activeRunnerService.IsRunActive;
+    public GameEventDefinition ActiveEventDefinition => activeEventDefinition;
+    public int         ActiveEventStageIndex => activeEventStageIndex;
+    public bool        IsEventLevelRunActive => activeEventDefinition != null && activeEventStageIndex >= 0;
+    public bool        HasNextEventLevel => IsEventLevelRunActive
+        && activeEventDefinition.EventLevels != null
+        && activeEventStageIndex + 1 < activeEventDefinition.EventLevels.Count;
+    public bool        IsReturningToEventScreen => isReturningToEventScreen;
     public long        CurrentRunId   => currentRunId;
     public bool        HasTouchedHazardThisRun => hasTouchedHazardThisRun;
     public int         MovesUsedThisRun => movesUsedThisRun;
@@ -156,6 +166,9 @@ public class LevelFlowController : MonoBehaviour
 
     /// <summary>Structured Campaign Economy settlement DTO from the most recent level completion.</summary>
     public LevelEconomySettlement LastEconomySettlement { get; private set; }
+
+    /// <summary>Structured Event Climb settlement DTO from the most recent Event stage completion.</summary>
+    public EventStageSettlementResult LastEventStageSettlement { get; private set; }
 
     /// <summary>Failure reason passed to the most recent FailLevel call.</summary>
     public string LastFailReason { get; private set; }
@@ -233,15 +246,69 @@ public class LevelFlowController : MonoBehaviour
     // ─────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Loads and starts the given level.
+    /// Loads and starts the given Campaign level.
     /// Can be called at runtime to load a different LevelData (Level Select).
     /// </summary>
     public void StartLevel(LevelData data)
+    {
+        StartLevelInternal(data, clearEventContext: true);
+    }
+
+    /// <summary>
+    /// Loads and starts an isolated Event Climb stage without touching Campaign progression.
+    /// </summary>
+    public bool StartEventLevel(GameEventDefinition eventDef, int stageIndex)
+    {
+        if (eventDef == null || eventDef.EventLevels == null || stageIndex < 0 || stageIndex >= eventDef.EventLevels.Count)
+        {
+            Debug.LogWarning($"[LevelFlowController] Cannot start event level — invalid event or stageIndex ({stageIndex}).", this);
+            return false;
+        }
+
+        LevelData stageData = eventDef.EventLevels[stageIndex];
+        if (stageData == null)
+        {
+            Debug.LogWarning($"[LevelFlowController] Event '{eventDef.EventId}' stage {stageIndex} has no LevelData assigned.", this);
+            return false;
+        }
+
+        activeEventDefinition = eventDef;
+        activeEventStageIndex = stageIndex;
+        LastEventStageSettlement = default;
+
+        StartLevelInternal(stageData, clearEventContext: false);
+        if (currentState != LevelState.Playing)
+        {
+            activeEventDefinition = null;
+            activeEventStageIndex = -1;
+            return false;
+        }
+
+        if (UIManager.Instance != null)
+        {
+            if (UIManager.Instance.IsPanelRegistered(UIPanelType.GameplayHUD))
+                UIManager.Instance.OpenPanel(UIPanelType.GameplayHUD);
+
+            if (UIManager.Instance.IsPanelRegistered(UIPanelType.MainMenu))
+                UIManager.Instance.GetPanel<MainMenuUI>(UIPanelType.MainMenu)?.Hide();
+        }
+
+        return true;
+    }
+
+    private void StartLevelInternal(LevelData data, bool clearEventContext)
     {
         if (data == null)
         {
             Debug.LogError("[LevelFlowController] Cannot start level — LevelData is null.", this);
             return;
+        }
+
+        if (clearEventContext)
+        {
+            activeEventDefinition = null;
+            activeEventStageIndex = -1;
+            LastEventStageSettlement = default;
         }
 
         cutsceneManager?.StopActiveSequence();
@@ -300,6 +367,9 @@ public class LevelFlowController : MonoBehaviour
         UnhookCurrentRoot();
         levelLoader?.UnloadCurrentLevel();
         levelData = null;
+        activeEventDefinition = null;
+        activeEventStageIndex = -1;
+        LastEventStageSettlement = default;
 
         activeRunnerService = runnerService;
         currentRoot = initialRoom.LevelRoot;
@@ -555,27 +625,69 @@ public class LevelFlowController : MonoBehaviour
             levelLoader?.UnloadCurrentLevel();
         }
 
+        GameEventDefinition returningEvent = activeEventDefinition;
+        RewardBundle pendingCompletionReward = LastEventStageSettlement.CompletionBonusGranted;
+        activeEventDefinition = null;
+        activeEventStageIndex = -1;
+        LastEventStageSettlement = default;
+
         SetState(LevelState.Idle);
         if (wasPlaying)
         {
             OnAnyRunFailedOrAbandoned?.Invoke(this, currentRunId);
         }
-        OnReturnToMapRequested?.Invoke();
-        LevelEvents.RaiseReturnToMapRequested(this);
+
+        isReturningToEventScreen = returningEvent != null;
+        try
+        {
+            OnReturnToMapRequested?.Invoke();
+            LevelEvents.RaiseReturnToMapRequested(this);
+        }
+        finally
+        {
+            isReturningToEventScreen = false;
+        }
+
         // MainMenuScreen is inactive at boot — UIManager activation is the
         // only reliable way to bring the menu shell back up.
         if (UIManager.Instance != null)
         {
             UIManager.Instance.OpenPanel(UIPanelType.MainMenu);
-            UIManager.Instance.ShowScreen(UIPanelType.Map);
+            if (returningEvent != null && UIManager.Instance.IsPanelRegistered(UIPanelType.Event))
+            {
+                UIManager.Instance.ShowScreen(UIPanelType.Event);
+                EventDetailPopupUI detailPopup = UIManager.Instance.GetPanel<EventDetailPopupUI>(UIPanelType.EventDetail);
+                detailPopup?.BindEvent(returningEvent);
+                if (UIManager.Instance.IsPanelRegistered(UIPanelType.EventDetail))
+                    UIManager.Instance.PushPopup(UIPanelType.EventDetail);
+                else
+                    detailPopup?.Show();
+
+                if (pendingCompletionReward != null && !pendingCompletionReward.IsEmpty)
+                    CoinUI.TryShowRewardPopup(pendingCompletionReward, alreadyGrantedBase: true);
+            }
+            else
+            {
+                UIManager.Instance.ShowScreen(UIPanelType.Map);
+            }
         }
     }
 
     /// <summary>
-    /// Loads the specified next LevelData, or automatically advances to the next campaign level.
+    /// Loads the specified next LevelData, advances within the active Event Climb sequence,
+    /// or automatically advances to the next campaign level.
     /// </summary>
     public void LoadNextLevel(LevelData nextData = null)
     {
+        if (nextData == null && IsEventLevelRunActive)
+        {
+            if (HasNextEventLevel)
+                StartEventLevel(activeEventDefinition, activeEventStageIndex + 1);
+            else
+                ReturnToMap();
+            return;
+        }
+
         if (nextData == null && ProgressionManager.Instance != null && ProgressionManager.Instance.Database != null)
         {
             nextData = ProgressionManager.Instance.Database.GetNextLevel(levelData);
@@ -841,9 +953,20 @@ public class LevelFlowController : MonoBehaviour
         }
         LastCompletedStars = stars;
 
-        // Atomic Campaign Economy settlement (GDD §4: First Clear, Replay Star Upgrade, Sector Completion, Best Moves)
-        if (levelData != null && !string.IsNullOrEmpty(levelData.LevelId))
+        // Route settlement cleanly between Event Climb sequences and Campaign progression
+        if (IsEventLevelRunActive)
         {
+            LastEventStageSettlement = EventService.SettleEventStageCompletion(
+                activeEventDefinition,
+                activeEventStageIndex,
+                stars,
+                movesUsedThisRun);
+            LastEconomySettlement = default;
+            LastClearReward = LastEventStageSettlement.TotalGrantedBundle ?? new RewardBundle();
+        }
+        else if (levelData != null && !string.IsNullOrEmpty(levelData.LevelId))
+        {
+            LastEventStageSettlement = default;
             LastEconomySettlement = CampaignEconomyService.SettleLevelCompletion(
                 levelData,
                 stars,
@@ -853,6 +976,7 @@ public class LevelFlowController : MonoBehaviour
         }
         else
         {
+            LastEventStageSettlement = default;
             LastEconomySettlement = default;
             LastClearReward = new RewardBundle();
         }

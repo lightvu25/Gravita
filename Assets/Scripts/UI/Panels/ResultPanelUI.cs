@@ -240,6 +240,32 @@ public class ResultPanelUI : MonoBehaviour, IUIPanel
         var level = flowController != null ? flowController.CurrentLevelData : null;
         int earnedStars = Mathf.Clamp(flowController != null ? flowController.LastCompletedStars : 0, 0, 3);
 
+        if (flowController != null && flowController.IsEventLevelRunActive)
+        {
+            GameEventDefinition evDef = flowController.ActiveEventDefinition;
+            int totalEventStages = evDef.EventLevels != null ? evDef.EventLevels.Count : 0;
+            int stageNum = flowController.ActiveEventStageIndex + 1;
+            bool hasNextEvent = flowController.HasNextEventLevel;
+
+            if (completionTitleText != null)
+            {
+                completionTitleText.text = hasNextEvent
+                    ? $"EVENT STAGE {stageNum}/{Mathf.Max(1, totalEventStages)}"
+                    : "EVENT COMPLETE!";
+            }
+
+            SetStars(earnedStars);
+
+            RewardBundle eventReward = flowController.LastClearReward;
+            lastDisplayedCoins = eventReward != null ? eventReward.CoinCount : 0;
+            CurrencyUI.Animate(coinsEarnedText, 0, lastDisplayedCoins);
+            RefreshBonusAdButton();
+
+            if (nextLevelButton != null)
+                nextLevelButton.gameObject.SetActive(hasNextEvent);
+            return;
+        }
+
         int stage = GetStageNumber(level);
         if (completionTitleText != null)
             completionTitleText.text = $"STAGE {stage}";
@@ -416,7 +442,9 @@ public class ResultPanelUI : MonoBehaviour, IUIPanel
         }
 
         var failedLevel = flowController != null ? flowController.CurrentLevelData : null;
-        int failedStage = GetStageNumber(failedLevel);
+        int failedStage = (flowController != null && flowController.IsEventLevelRunActive)
+            ? flowController.ActiveEventStageIndex + 1
+            : GetStageNumber(failedLevel);
         if (failTitleText != null)
             failTitleText.text = $"STAGE {failedStage}";
 

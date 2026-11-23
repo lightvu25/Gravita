@@ -27,6 +27,7 @@ public class PlayGamesConfig : ScriptableObject
     public const string LeaderboardRunnerEndless = "runner_endless_best";
     public const string LeaderboardRunner10Rooms = "runner_10rooms_clears";
     public const string LeaderboardRunner20Rooms = "runner_20rooms_clears";
+    public const string LeaderboardEventGravityTower = "event_gravity_tower";
 
     private static PlayGamesConfig activeOverride;
     private static PlayGamesConfig runtimeFallback;
@@ -193,24 +194,26 @@ public class PlayGamesConfig : ScriptableObject
         }
 
         leaderboardMappings ??= new List<PlayGamesLeaderboardMap>();
-        if (leaderboardMappings.Count == 0)
+        EnsureLeaderboardEntry(LeaderboardRunnerEndless);
+        EnsureLeaderboardEntry(LeaderboardRunner10Rooms);
+        EnsureLeaderboardEntry(LeaderboardRunner20Rooms);
+        EnsureLeaderboardEntry(LeaderboardEventGravityTower);
+    }
+
+    private void EnsureLeaderboardEntry(string key)
+    {
+        for (int i = 0; i < leaderboardMappings.Count; i++)
         {
-            leaderboardMappings.Add(new PlayGamesLeaderboardMap
-            {
-                leaderboardKey = LeaderboardRunnerEndless,
-                gpgsLeaderboardId = string.Empty
-            });
-            leaderboardMappings.Add(new PlayGamesLeaderboardMap
-            {
-                leaderboardKey = LeaderboardRunner10Rooms,
-                gpgsLeaderboardId = string.Empty
-            });
-            leaderboardMappings.Add(new PlayGamesLeaderboardMap
-            {
-                leaderboardKey = LeaderboardRunner20Rooms,
-                gpgsLeaderboardId = string.Empty
-            });
+            PlayGamesLeaderboardMap entry = leaderboardMappings[i];
+            if (entry != null && string.Equals(entry.leaderboardKey, key, StringComparison.OrdinalIgnoreCase))
+                return;
         }
+
+        leaderboardMappings.Add(new PlayGamesLeaderboardMap
+        {
+            leaderboardKey = key,
+            gpgsLeaderboardId = string.Empty
+        });
     }
 
     private static bool IsValidGpgsId(string rawId)

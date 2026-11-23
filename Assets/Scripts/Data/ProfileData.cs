@@ -142,8 +142,19 @@ public class ProfileData
 
     // ── Live-Ops Events Tracking ──────────────────────────────────────────
     public List<string> claimedEventTaskIds = new List<string>();
+    public List<string> claimedEventMilestoneIds = new List<string>();
+    public List<string> completedEventIds = new List<string>();
     public List<string> eventStartIds = new List<string>();
     public List<string> eventStartDateKeys = new List<string>();
+    public List<string> eventClimbIds = new List<string>();
+    public List<int> eventClimbClearedCounts = new List<int>();
+    public List<string> eventStageStarKeys = new List<string>();
+    public List<int> eventStageStarValues = new List<int>();
+    public List<string> eventStageMoveKeys = new List<string>();
+    public List<int> eventStageMoveValues = new List<int>();
+    public List<string> eventLeaderboardBestKeys = new List<string>();
+    public List<long> eventLeaderboardBestScores = new List<long>();
+    public List<bool> eventLeaderboardLowerIsBetter = new List<bool>();
 
     public void MigrateIfNeeded()
     {
@@ -228,6 +239,20 @@ public class ProfileData
 
         claimedRewardIds ??= new List<string>();
         processedIapTransactionIds ??= new List<string>();
+        claimedEventTaskIds ??= new List<string>();
+        claimedEventMilestoneIds ??= new List<string>();
+        completedEventIds ??= new List<string>();
+        eventStartIds ??= new List<string>();
+        eventStartDateKeys ??= new List<string>();
+        eventClimbIds ??= new List<string>();
+        eventClimbClearedCounts ??= new List<int>();
+        eventStageStarKeys ??= new List<string>();
+        eventStageStarValues ??= new List<int>();
+        eventStageMoveKeys ??= new List<string>();
+        eventStageMoveValues ??= new List<int>();
+        eventLeaderboardBestKeys ??= new List<string>();
+        eventLeaderboardBestScores ??= new List<long>();
+        eventLeaderboardLowerIsBetter ??= new List<bool>();
 
         powerUpIds ??= new List<string>();
         powerUpCounts ??= new List<int>();
@@ -455,6 +480,88 @@ public class ProfileData
         DeduplicateStringList(claimedRewardIds);
         DeduplicateStringList(processedIapTransactionIds);
         DeduplicateStringList(ownedCosmeticIds);
+        DeduplicateStringList(claimedEventTaskIds);
+        DeduplicateStringList(claimedEventMilestoneIds);
+        DeduplicateStringList(completedEventIds);
+        SanitizeIntMap(eventClimbIds, eventClimbClearedCounts, keepMinPositive: false, minValue: 0, maxValue: int.MaxValue);
+        SanitizeIntMap(eventStageStarKeys, eventStageStarValues, keepMinPositive: false, minValue: 0, maxValue: 3);
+        SanitizeIntMap(eventStageMoveKeys, eventStageMoveValues, keepMinPositive: true, minValue: 1, maxValue: int.MaxValue);
+        SanitizeEventLeaderboardRecords();
+    }
+
+    private static void SanitizeIntMap(
+        List<string> keys,
+        List<int> values,
+        bool keepMinPositive,
+        int minValue,
+        int maxValue)
+    {
+        int count = Mathf.Min(keys.Count, values.Count);
+        if (keys.Count > count) keys.RemoveRange(count, keys.Count - count);
+        if (values.Count > count) values.RemoveRange(count, values.Count - count);
+
+        for (int i = keys.Count - 1; i >= 0; i--)
+        {
+            string key = keys[i];
+            int val = values[i];
+            if (string.IsNullOrEmpty(key) || (keepMinPositive && val <= 0))
+            {
+                keys.RemoveAt(i);
+                values.RemoveAt(i);
+                continue;
+            }
+
+            int clamped = Mathf.Clamp(val, minValue, maxValue);
+            values[i] = clamped;
+
+            int firstIdx = keys.IndexOf(key);
+            if (firstIdx >= 0 && firstIdx < i)
+            {
+                int prev = Mathf.Clamp(values[firstIdx], minValue, maxValue);
+                values[firstIdx] = keepMinPositive ? Mathf.Min(prev, clamped) : Mathf.Max(prev, clamped);
+                keys.RemoveAt(i);
+                values.RemoveAt(i);
+            }
+        }
+    }
+
+    private void SanitizeEventLeaderboardRecords()
+    {
+        int count = Mathf.Min(eventLeaderboardBestKeys.Count, eventLeaderboardBestScores.Count);
+        if (eventLeaderboardBestKeys.Count > count)
+            eventLeaderboardBestKeys.RemoveRange(count, eventLeaderboardBestKeys.Count - count);
+        if (eventLeaderboardBestScores.Count > count)
+            eventLeaderboardBestScores.RemoveRange(count, eventLeaderboardBestScores.Count - count);
+        while (eventLeaderboardLowerIsBetter.Count < count)
+            eventLeaderboardLowerIsBetter.Add(false);
+        if (eventLeaderboardLowerIsBetter.Count > count)
+            eventLeaderboardLowerIsBetter.RemoveRange(count, eventLeaderboardLowerIsBetter.Count - count);
+
+        for (int i = eventLeaderboardBestKeys.Count - 1; i >= 0; i--)
+        {
+            string key = eventLeaderboardBestKeys[i];
+            long score = eventLeaderboardBestScores[i];
+            if (string.IsNullOrEmpty(key) || score <= 0)
+            {
+                eventLeaderboardBestKeys.RemoveAt(i);
+                eventLeaderboardBestScores.RemoveAt(i);
+                eventLeaderboardLowerIsBetter.RemoveAt(i);
+                continue;
+            }
+
+            int firstIdx = eventLeaderboardBestKeys.IndexOf(key);
+            if (firstIdx >= 0 && firstIdx < i)
+            {
+                bool lowerIsBetter = eventLeaderboardLowerIsBetter[firstIdx];
+                long prev = eventLeaderboardBestScores[firstIdx];
+                eventLeaderboardBestScores[firstIdx] = lowerIsBetter
+                    ? (prev > 0 ? Math.Min(prev, score) : score)
+                    : Math.Max(prev, score);
+                eventLeaderboardBestKeys.RemoveAt(i);
+                eventLeaderboardBestScores.RemoveAt(i);
+                eventLeaderboardLowerIsBetter.RemoveAt(i);
+            }
+        }
     }
 
     private static void DeduplicateStringList(List<string> list)
@@ -836,5 +943,150 @@ public class ProfileData
             eventStartIds.Add(eventId);
             eventStartDateKeys.Add(dateKey);
         }
+    }
+
+    public static string BuildEventStageKey(string eventId, int stageIndex) => $"{eventId}::stage_{stageIndex:D3}";
+
+    public int GetEventClearedStageCount(string eventId)
+    {
+        if (string.IsNullOrEmpty(eventId) || eventClimbIds == null || eventClimbClearedCounts == null)
+            return 0;
+
+        int index = eventClimbIds.IndexOf(eventId);
+        return index >= 0 && index < eventClimbClearedCounts.Count
+            ? Mathf.Max(0, eventClimbClearedCounts[index])
+            : 0;
+    }
+
+    public void SetEventClearedStageCountMax(string eventId, int clearedCount)
+    {
+        if (string.IsNullOrEmpty(eventId))
+            return;
+
+        int safe = Mathf.Max(0, clearedCount);
+        eventClimbIds ??= new List<string>();
+        eventClimbClearedCounts ??= new List<int>();
+
+        int index = eventClimbIds.IndexOf(eventId);
+        if (index >= 0 && index < eventClimbClearedCounts.Count)
+            eventClimbClearedCounts[index] = Mathf.Max(eventClimbClearedCounts[index], safe);
+        else
+        {
+            eventClimbIds.Add(eventId);
+            eventClimbClearedCounts.Add(safe);
+        }
+    }
+
+    public int GetEventStageStars(string eventId, int stageIndex)
+    {
+        if (string.IsNullOrEmpty(eventId) || stageIndex < 0 || eventStageStarKeys == null || eventStageStarValues == null)
+            return 0;
+
+        string key = BuildEventStageKey(eventId, stageIndex);
+        int index = eventStageStarKeys.IndexOf(key);
+        return index >= 0 && index < eventStageStarValues.Count
+            ? Mathf.Clamp(eventStageStarValues[index], 0, 3)
+            : 0;
+    }
+
+    public void SetEventStageStarsBest(string eventId, int stageIndex, int stars)
+    {
+        if (string.IsNullOrEmpty(eventId) || stageIndex < 0)
+            return;
+
+        int clamped = Mathf.Clamp(stars, 0, 3);
+        eventStageStarKeys ??= new List<string>();
+        eventStageStarValues ??= new List<int>();
+
+        string key = BuildEventStageKey(eventId, stageIndex);
+        int index = eventStageStarKeys.IndexOf(key);
+        if (index >= 0 && index < eventStageStarValues.Count)
+            eventStageStarValues[index] = Mathf.Max(Mathf.Clamp(eventStageStarValues[index], 0, 3), clamped);
+        else
+        {
+            eventStageStarKeys.Add(key);
+            eventStageStarValues.Add(clamped);
+        }
+    }
+
+    public int GetEventStageBestMoves(string eventId, int stageIndex)
+    {
+        if (string.IsNullOrEmpty(eventId) || stageIndex < 0 || eventStageMoveKeys == null || eventStageMoveValues == null)
+            return 0;
+
+        string key = BuildEventStageKey(eventId, stageIndex);
+        int index = eventStageMoveKeys.IndexOf(key);
+        return index >= 0 && index < eventStageMoveValues.Count
+            ? Mathf.Max(0, eventStageMoveValues[index])
+            : 0;
+    }
+
+    public void SetEventStageBestMoves(string eventId, int stageIndex, int moves)
+    {
+        if (string.IsNullOrEmpty(eventId) || stageIndex < 0 || moves <= 0)
+            return;
+
+        eventStageMoveKeys ??= new List<string>();
+        eventStageMoveValues ??= new List<int>();
+
+        string key = BuildEventStageKey(eventId, stageIndex);
+        int index = eventStageMoveKeys.IndexOf(key);
+        if (index >= 0 && index < eventStageMoveValues.Count)
+        {
+            int existing = eventStageMoveValues[index];
+            eventStageMoveValues[index] = existing > 0 ? Mathf.Min(existing, moves) : moves;
+        }
+        else
+        {
+            eventStageMoveKeys.Add(key);
+            eventStageMoveValues.Add(moves);
+        }
+    }
+
+    public bool TryGetEventLeaderboardBest(string eventId, out long bestScore, out bool lowerIsBetter)
+    {
+        bestScore = 0L;
+        lowerIsBetter = false;
+        if (string.IsNullOrEmpty(eventId) || eventLeaderboardBestKeys == null || eventLeaderboardBestScores == null)
+            return false;
+
+        int index = eventLeaderboardBestKeys.IndexOf(eventId);
+        if (index < 0 || index >= eventLeaderboardBestScores.Count)
+            return false;
+
+        bestScore = Math.Max(0L, eventLeaderboardBestScores[index]);
+        lowerIsBetter = eventLeaderboardLowerIsBetter != null && index < eventLeaderboardLowerIsBetter.Count && eventLeaderboardLowerIsBetter[index];
+        return bestScore > 0L;
+    }
+
+    public bool UpdateEventLeaderboardBest(string eventId, long candidateScore, bool lowerIsBetter)
+    {
+        if (string.IsNullOrEmpty(eventId) || candidateScore <= 0L)
+            return false;
+
+        eventLeaderboardBestKeys ??= new List<string>();
+        eventLeaderboardBestScores ??= new List<long>();
+        eventLeaderboardLowerIsBetter ??= new List<bool>();
+
+        int index = eventLeaderboardBestKeys.IndexOf(eventId);
+        if (index < 0)
+        {
+            eventLeaderboardBestKeys.Add(eventId);
+            eventLeaderboardBestScores.Add(candidateScore);
+            eventLeaderboardLowerIsBetter.Add(lowerIsBetter);
+            return true;
+        }
+
+        while (eventLeaderboardLowerIsBetter.Count < eventLeaderboardBestKeys.Count)
+            eventLeaderboardLowerIsBetter.Add(lowerIsBetter);
+
+        long existing = eventLeaderboardBestScores[index];
+        bool isBetter = existing <= 0L || (lowerIsBetter ? candidateScore < existing : candidateScore > existing);
+        if (!isBetter)
+            return false;
+
+        eventLeaderboardBestScores[index] = candidateScore;
+        eventLeaderboardLowerIsBetter[index] = lowerIsBetter;
+        return true;
     }
 }

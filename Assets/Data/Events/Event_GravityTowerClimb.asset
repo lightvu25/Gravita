@@ -1,0 +1,73 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 75843622abe6a4e4e83942ec1c339387, type: 3}
+  m_Name: Event_GravityTowerClimb
+  m_EditorClassIdentifier: Assembly-CSharp::GameEventDefinition
+  eventId: event_gravity_tower_climb
+  title: GRAVITY TOWER
+  detailRulesText: Ascend exclusive event floors one by one, unlock milestone chests
+    along the climb bar, and compete on the event leaderboard!
+  bannerBackgroundSprite: {fileID: 0}
+  bannerIconSprite: {fileID: 0}
+  detailBannerSprite: {fileID: 0}
+  bannerRewardAmount: 20
+  bannerRewardIcon: {fileID: -860592171440846366, guid: 534caeb84b72e18438c2e3e2e7d5e0d3, type: 3}
+  useFixedDateSchedule: 0
+  startDateIso: 
+  durationDays: 7
+  hideWhenExpired: 0
+  gameplayMode: 1
+  progressMode: 0
+  bannerAction: 0
+  ctaButtonLabel: CLIMB TOWER
+  ctaActionType: 1
+  ctaTargetPanel: 2
+  ctaRunnerMode: 0
+  tasks: []
+  eventLevels:
+  - {fileID: 11400000, guid: 85262b18575e8ec4f8a64773b0c9b39d, type: 2}
+  - {fileID: 11400000, guid: f1cbc56c811060b45a7510cb5b0ae3df, type: 2}
+  - {fileID: 11400000, guid: b4934d7725eff76479483f298735c54e, type: 2}
+  perStageFirstClearCoins: 25
+  allowReplayAfterCompletion: 1
+  milestones:
+  - milestoneId: tower_stage_1
+    requiredProgress: 1
+    reward:
+      rewardType: 0
+      rewardAmount: 100
+      rewardPowerUpId: breaker
+      rewardCosmeticId: 
+      rewardIcon: {fileID: 9129518976865312520, guid: 6bb91eb172f65c54db725588800d7c94, type: 3}
+    incompleteSprite: {fileID: 0}
+    completeSprite: {fileID: 0}
+    claimedSprite: {fileID: 0}
+  - milestoneId: tower_stage_3
+    requiredProgress: 3
+    reward:
+      rewardType: 1
+      rewardAmount: 20
+      rewardPowerUpId: breaker
+      rewardCosmeticId: 
+      rewardIcon: {fileID: -860592171440846366, guid: 534caeb84b72e18438c2e3e2e7d5e0d3, type: 3}
+    incompleteSprite: {fileID: 0}
+    completeSprite: {fileID: 0}
+    claimedSprite: {fileID: 0}
+  completionReward:
+    rewardType: 0
+    rewardAmount: 0
+    rewardPowerUpId: breaker
+    rewardCosmeticId: 
+    rewardIcon: {fileID: 0}
+  enableLeaderboard: 1
+  leaderboardMetric: 0
+  leaderboardKey: event_gravity_tower

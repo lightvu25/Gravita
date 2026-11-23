@@ -335,6 +335,7 @@
     <Compile Include="Assets\Scripts\Data\Events\GameEventDefinition.cs" />
     <Compile Include="Assets\Scripts\Gameplay\Mechanics\GravityBlock.cs" />
     <Compile Include="Assets\Scripts\UI\Core\UIPanelAnimator.cs" />
+    <Compile Include="Assets\Scripts\UI\Widgets\EventLeaderboardRowWidget.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Assets\Firebase\Plugins\iOS\Firebase.Messaging.dll" />

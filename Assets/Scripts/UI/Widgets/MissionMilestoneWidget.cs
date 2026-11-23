@@ -29,6 +29,9 @@ public class MissionMilestoneWidget : MonoBehaviour
     private Action<MissionMilestoneDefinition> onClaimMilestoneClicked;
     private WeeklyGoalReward boundLegacyGoal;
     private Action<WeeklyGoalReward> onClaimLegacyClicked;
+    private EventMilestoneEntry boundEventMilestone;
+    private bool hasBoundEventMilestone;
+    private Action<EventMilestoneEntry> onClaimEventMilestoneClicked;
     private bool buttonBound;
 
     public MissionMilestoneDefinition MilestoneDefinition =>
@@ -38,6 +41,7 @@ public class MissionMilestoneWidget : MonoBehaviour
     {
         get
         {
+            if (hasBoundEventMilestone) return boundEventMilestone.milestoneId;
             if (MilestoneDefinition != null) return MilestoneDefinition.MilestoneId;
             return boundLegacyGoal != null ? boundLegacyGoal.goalId : string.Empty;
         }
@@ -99,8 +103,10 @@ public class MissionMilestoneWidget : MonoBehaviour
     {
         boundMilestone = definition != null ? definition : milestoneDefinition;
         boundLegacyGoal = null;
+        hasBoundEventMilestone = false;
         onClaimMilestoneClicked = claimCallback;
         onClaimLegacyClicked = null;
+        onClaimEventMilestoneClicked = null;
 
         if (boundMilestone == null)
             return;
@@ -113,6 +119,31 @@ public class MissionMilestoneWidget : MonoBehaviour
         ApplyVisualState(activeSprite, boundMilestone.RequiredCompletedMissions, canClaim, isClaimed);
     }
 
+    public void BindEventMilestone(
+        EventMilestoneEntry milestone,
+        bool isComplete,
+        bool isClaimed,
+        Action<EventMilestoneEntry> claimCallback)
+    {
+        boundEventMilestone = milestone;
+        hasBoundEventMilestone = true;
+        boundMilestone = null;
+        boundLegacyGoal = null;
+        onClaimEventMilestoneClicked = claimCallback;
+        onClaimMilestoneClicked = null;
+        onClaimLegacyClicked = null;
+
+        bool canClaim = isComplete && !isClaimed;
+        Sprite activeSprite = (isClaimed && milestone.claimedSprite != null)
+            ? milestone.claimedSprite
+            : ((isComplete || isClaimed) && milestone.completeSprite != null
+                ? milestone.completeSprite
+                : milestone.incompleteSprite);
+
+        bool hasDedicatedClaimedSprite = isClaimed && milestone.claimedSprite != null;
+        ApplyVisualState(activeSprite, milestone.requiredProgress, canClaim, isClaimed, hasDedicatedClaimedSprite ? 1f : (float?)null);
+    }
+
     public void Bind(
         WeeklyGoalReward goal,
         bool isComplete,
@@ -121,8 +152,10 @@ public class MissionMilestoneWidget : MonoBehaviour
     {
         boundLegacyGoal = goal;
         boundMilestone = null;
+        hasBoundEventMilestone = false;
         onClaimLegacyClicked = claimCallback;
         onClaimMilestoneClicked = null;
+        onClaimEventMilestoneClicked = null;
 
         if (goal == null)
             return;
@@ -132,7 +165,7 @@ public class MissionMilestoneWidget : MonoBehaviour
         ApplyVisualState(activeSprite, goal.requiredPoints, canClaim, isClaimed);
     }
 
-    private void ApplyVisualState(Sprite activeSprite, int thresholdValue, bool canClaim, bool isClaimed = false)
+    private void ApplyVisualState(Sprite activeSprite, int thresholdValue, bool canClaim, bool isClaimed = false, float? claimedAlphaOverride = null)
     {
         if (thresholdText != null)
             thresholdText.text = thresholdValue.ToString();
@@ -142,7 +175,7 @@ public class MissionMilestoneWidget : MonoBehaviour
             if (activeSprite != null)
                 milestoneIconImage.sprite = activeSprite;
 
-            float targetAlpha = isClaimed ? claimedIconAlpha : 1f;
+            float targetAlpha = isClaimed ? (claimedAlphaOverride ?? claimedIconAlpha) : 1f;
             milestoneIconImage.color = new Color(1f, 1f, 1f, targetAlpha);
 
             milestoneIconImage.transform.DOKill();
@@ -168,7 +201,7 @@ public class MissionMilestoneWidget : MonoBehaviour
 
     private void HandleClicked()
     {
-        if (boundMilestone == null && boundLegacyGoal == null)
+        if (boundMilestone == null && boundLegacyGoal == null && !hasBoundEventMilestone)
             return;
 
         GameHaptics.Play(HapticEvent.UISelect);
@@ -183,7 +216,9 @@ public class MissionMilestoneWidget : MonoBehaviour
                 .SetLink(milestoneIconImage.gameObject);
         }
 
-        if (boundMilestone != null)
+        if (hasBoundEventMilestone)
+            onClaimEventMilestoneClicked?.Invoke(boundEventMilestone);
+        else if (boundMilestone != null)
             onClaimMilestoneClicked?.Invoke(boundMilestone);
         else if (boundLegacyGoal != null)
             onClaimLegacyClicked?.Invoke(boundLegacyGoal);
