@@ -460,11 +460,19 @@ public static class CampaignLevelOverhaulTool
                 backgroundTilemap = tm;
         }
 
+        Material unlitTilemapMat = AssetDatabase.LoadAssetAtPath<Material>(
+            "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Sprite-Unlit-Default.mat");
+
         if (wallTilemap != null)
         {
             if (wallLayer >= 0) wallTilemap.gameObject.layer = wallLayer;
             TilemapRenderer wallRenderer = wallTilemap.GetComponent<TilemapRenderer>();
-            if (wallRenderer != null) wallRenderer.sortingOrder = 0;
+            if (wallRenderer != null)
+            {
+                wallRenderer.sortingOrder = 0;
+                if (unlitTilemapMat != null)
+                    wallRenderer.sharedMaterial = unlitTilemapMat;
+            }
         }
 
         if (backgroundTilemap == null)
@@ -477,7 +485,12 @@ public static class CampaignLevelOverhaulTool
 
         if (bgLayer >= 0) backgroundTilemap.gameObject.layer = bgLayer;
         TilemapRenderer bgRenderer = backgroundTilemap.GetComponent<TilemapRenderer>();
-        if (bgRenderer != null) bgRenderer.sortingOrder = -2;
+        if (bgRenderer != null)
+        {
+            bgRenderer.sortingOrder = -2;
+            if (unlitTilemapMat != null)
+                bgRenderer.sharedMaterial = unlitTilemapMat;
+        }
     }
 
     private static MazeGrid ExtractMazeGridFromTilemap(Tilemap wallTilemap, PlayerSpawnPoint spawn, LevelExit exit)

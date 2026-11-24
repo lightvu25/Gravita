@@ -16,9 +16,6 @@ public class ShopUI : MonoBehaviour, IUIPanel
         public Image tabBackground;
     }
 
-    [Header("Navigation")]
-    [SerializeField] private Button backButton;
-
     [Header("Shop Data")]
     [Tooltip("ShopDatabase ScriptableObject containing all ShopItemDefinition assets. Falls back to ShopManager.Database if unassigned.")]
     [SerializeField] private ShopDatabase shopDatabase;
@@ -38,19 +35,11 @@ public class ShopUI : MonoBehaviour, IUIPanel
     [SerializeField, Min(1f)] private float selectedTabScale = 1.2f;
     [SerializeField, Min(0.01f)] private float tabScaleTweenDuration = 0.18f;
 
-    [Header("Currency Header")]
-    [SerializeField] private TMP_Text coinsText;
-    [SerializeField] private TMP_Text gemsText;
-
     [Header("Item Cards")]
     [FormerlySerializedAs("acclaimText")]
     [SerializeField] private Transform itemsContainer;
     [FormerlySerializedAs("itemCardWidgetTemplate")]
     [SerializeField] private GameObject itemCardPrefab;
-    [SerializeField] private TMP_Text feedbackText;
-
-    [Header("Optional Shop Actions")]
-    [SerializeField] private Button watchShopAdButton;
 
     [Header("Optional Animation")]
     [SerializeField] private UIPanelAnimator panelAnimator;
@@ -68,6 +57,7 @@ public class ShopUI : MonoBehaviour, IUIPanel
     private bool categoryInitialized;
     private bool buttonsBound;
     private bool subscribed;
+    private bool isProcessingDirectPurchase;
 
     public ShopTabCategory ActiveCategory => activeCategory;
     public IReadOnlyList<ShopItemCardWidget> SpawnedWidgets => spawnedWidgets;
@@ -159,11 +149,6 @@ public class ShopUI : MonoBehaviour, IUIPanel
         if (buttonsBound) return;
         buttonsBound = true;
 
-        if (backButton != null)
-            backButton.onClick.AddListener(OnBackClicked);
-        if (watchShopAdButton != null)
-            watchShopAdButton.onClick.AddListener(OnWatchShopAdClicked);
-
         categoryTabListeners.Clear();
         if (categoryTabs != null)
         {
@@ -189,11 +174,6 @@ public class ShopUI : MonoBehaviour, IUIPanel
         if (!buttonsBound) return;
         buttonsBound = false;
 
-        if (backButton != null)
-            backButton.onClick.RemoveListener(OnBackClicked);
-        if (watchShopAdButton != null)
-            watchShopAdButton.onClick.RemoveListener(OnWatchShopAdClicked);
-
         if (categoryTabs != null)
         {
             for (int i = 0; i < categoryTabs.Count && i < categoryTabListeners.Count; i++)
@@ -210,17 +190,12 @@ public class ShopUI : MonoBehaviour, IUIPanel
         if (subscribed) return;
         subscribed = true;
 
-        if (economy != null)
-        {
-            economy.OnCoinsChanged += HandleCoinsChanged;
-            economy.OnGemsChanged += HandleGemsChanged;
-        }
         if (progression != null)
             progression.OnProgressionChanged += HandleProgressionChanged;
         if (shopManager != null)
             shopManager.OnItemPurchased += HandleItemPurchased;
 
-        CosmeticService.OnCosmeticsChanged += UpdateCardStates;
+        CosmeticService.OnCosmeticsChanged += HandleCosmeticsChanged;
     }
 
     private void Unsubscribe()
@@ -228,17 +203,12 @@ public class ShopUI : MonoBehaviour, IUIPanel
         if (!subscribed) return;
         subscribed = false;
 
-        if (economy != null)
-        {
-            economy.OnCoinsChanged -= HandleCoinsChanged;
-            economy.OnGemsChanged -= HandleGemsChanged;
-        }
         if (progression != null)
             progression.OnProgressionChanged -= HandleProgressionChanged;
         if (shopManager != null)
             shopManager.OnItemPurchased -= HandleItemPurchased;
 
-        CosmeticService.OnCosmeticsChanged -= UpdateCardStates;
+        CosmeticService.OnCosmeticsChanged -= HandleCosmeticsChanged;
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -363,43 +333,26 @@ public class ShopUI : MonoBehaviour, IUIPanel
         }
 
         ResolveReferences();
-        UpdateCurrencyTexts(animate: false);
-        RefreshShopAdButton();
         RefreshCategoryTabVisuals();
         RebuildItemCards();
     }
 
-    private void UpdateCurrencyTexts(bool animate = false)
-    {
-        if (economy == null) return;
-        CurrencyUI.Set(coinsText, economy.Coins, animate);
-        CurrencyUI.Set(gemsText, economy.Gems, animate);
-    }
-
-    private void RefreshShopAdButton()
-    {
-        if (watchShopAdButton == null)
-            return;
-
-        bool canWatch = AdRewardService.Instance != null
-            && AdRewardService.Instance.IsAdAvailable(RewardedAdPlacement.ShopBonus);
-
-        watchShopAdButton.interactable = canWatch;
-        if (canWatch)
-            AdPolicyCoordinator.NotifyAdOffered(RewardedAdPlacement.ShopBonus);
-    }
-
-    private void HandleCoinsChanged(int newBalance, int delta) => UpdateCurrencyTexts(animate: delta != 0);
-    private void HandleGemsChanged(int newBalance, int delta) => UpdateCurrencyTexts(animate: delta != 0);
-
     private void HandleProgressionChanged()
     {
-        UpdateCurrencyTexts();
         UpdateCardStates();
-        RefreshShopAdButton();
     }
 
-    private void HandleItemPurchased(ShopItemDefinition item) => UpdateCardStates();
+    private void HandleItemPurchased(ShopItemDefinition item)
+    {
+        if (!isProcessingDirectPurchase)
+            RebuildItemCards();
+    }
+
+    private void HandleCosmeticsChanged()
+    {
+        if (!isProcessingDirectPurchase)
+            RebuildItemCards();
+    }
 
     private ShopDatabase ResolveDatabase()
     {
@@ -442,6 +395,18 @@ public class ShopUI : MonoBehaviour, IUIPanel
         spawnedWidgets.Clear();
     }
 
+    private bool ShouldHideOwnedItem(ShopItemDefinition item)
+    {
+        if (item == null) return true;
+        if (shopManager != null && shopManager.IsItemAlreadyOwned(item))
+            return true;
+        if (item.IsOneTimePurchase && shopManager != null && shopManager.HasPurchasedOneTime(item.ItemId))
+            return true;
+        if (ShopItemCardWidget.TryGetSingleCosmeticId(item, out string cosmeticId) && CosmeticService.IsOwned(cosmeticId))
+            return true;
+        return false;
+    }
+
     private void RebuildItemCards()
     {
         if (itemCardPrefab == null || itemsContainer == null)
@@ -456,6 +421,7 @@ public class ShopUI : MonoBehaviour, IUIPanel
         foreach (var item in db.Items)
         {
             if (!ShouldDisplayItemInCampaignShop(item)) continue;
+            if (ShouldHideOwnedItem(item)) continue;
             if (activeCategory != ShopTabCategory.All && item.ShopTab != activeCategory)
                 continue;
 
@@ -488,28 +454,12 @@ public class ShopUI : MonoBehaviour, IUIPanel
     }
 
     // ─────────────────────────────────────────────────────────────
-    //  Purchase, Equip, Shop Ad & Restore
+    //  Purchase & Shop Ad
     // ─────────────────────────────────────────────────────────────
 
     private void OnBuyClicked(ShopItemDefinition item)
     {
         if (item == null) return;
-
-        // Direct Equip / Unequip toggle for already-owned PlayerSkin cosmetics (GDD §6.3)
-        if (ShopItemCardWidget.TryGetSingleCosmeticId(item, out string cosmeticId) && CosmeticService.IsOwned(cosmeticId))
-        {
-            bool currentlyEquipped = string.Equals(CosmeticService.GetEquippedPlayerSkinId(), cosmeticId, StringComparison.Ordinal);
-            string nextSkin = currentlyEquipped ? CosmeticService.DefaultSkinId : cosmeticId;
-            if (CosmeticService.TryEquipPlayerSkin(nextSkin))
-            {
-                UIAudio.Play(UISoundType.ButtonClick);
-                ShowFeedback(currentlyEquipped
-                    ? "Restored default Subject G-0 skin."
-                    : $"Equipped {item.DisplayName}!");
-            }
-            UpdateCardStates();
-            return;
-        }
 
         if (shopManager == null)
             shopManager = ShopManager.Instance ?? FindAnyObjectByType<ShopManager>();
@@ -526,80 +476,27 @@ public class ShopUI : MonoBehaviour, IUIPanel
                 });
             }
             UIAudio.Play(UISoundType.ErrorOrLocked);
-            ShowFeedback(RejectMessage(blockReason));
             UpdateCardStates();
             return;
         }
 
-        ShowFeedback("Purchasing...");
+        isProcessingDirectPurchase = true;
         shopManager.PurchaseItem(item, success =>
         {
+            isProcessingDirectPurchase = false;
             if (this == null) return;
 
             if (success)
+            {
                 UIAudio.Play(UISoundType.PurchaseSuccess);
-            else
-                UIAudio.Play(UISoundType.ErrorOrLocked);
-
-            string successMsg = (item.HasLootPack && !string.IsNullOrEmpty(shopManager.LastPurchasedLootSummary))
-                ? $"Opened {item.DisplayName}: {shopManager.LastPurchasedLootSummary}!"
-                : $"Purchased {item.DisplayName}!";
-
-            ShowFeedback(success
-                ? successMsg
-                : $"Could not purchase {item.DisplayName}.");
-            UpdateCurrencyTexts(animate: true);
-            UpdateCardStates();
-            RefreshShopAdButton();
-        });
-    }
-
-    public void OnWatchShopAdClicked()
-    {
-        if (AdRewardService.Instance == null) return;
-
-        GameHaptics.Play(HapticEvent.UISelect);
-        UIAudio.Play(UISoundType.ButtonClick);
-        if (watchShopAdButton != null)
-            watchShopAdButton.interactable = false;
-
-        RewardItem fixedItem = AdPolicyCoordinator.GetFixedRewardForPlacement(RewardedAdPlacement.ShopBonus);
-        AdRewardService.Instance.WatchAdForReward(RewardedAdPlacement.ShopBonus, fixedItem.Amount, success =>
-        {
-            if (this == null) return;
-            if (success)
-            {
-                UIAudio.Play(UISoundType.RewardClaim);
-                ShowFeedback($"Ad reward claimed: +{fixedItem.Amount} {fixedItem.Type}!");
+                RebuildItemCards();
+                CoinUI.TryShowShopPurchaseReward(item, shopManager.LastPurchasedRewardBundle);
             }
             else
             {
                 UIAudio.Play(UISoundType.ErrorOrLocked);
-                ShowFeedback("Rewarded Ad was not completed.");
+                UpdateCardStates();
             }
-            UpdateCurrencyTexts();
-            UpdateCardStates();
-            RefreshShopAdButton();
         });
-    }
-
-    private static string RejectMessage(ShopPurchaseBlockReason reason)
-    {
-        return reason switch
-        {
-            ShopPurchaseBlockReason.AlreadyOwned          => "Already owned.",
-            ShopPurchaseBlockReason.InsufficientCoins     => "Not enough Coins.",
-            ShopPurchaseBlockReason.InsufficientGems      => "Not enough Gems.",
-            ShopPurchaseBlockReason.SkillCapExceeded      => "Skill inventory at max cap!",
-            ShopPurchaseBlockReason.InvalidCurrencyRule   => "Invalid offer configuration.",
-            ShopPurchaseBlockReason.InactiveCampaignSkill => "Skill unavailable in Campaign.",
-            ShopPurchaseBlockReason.IapUnavailable        => "Store unavailable.",
-            _                                             => "Cannot purchase."
-        };
-    }
-
-    private void ShowFeedback(string message)
-    {
-        if (feedbackText != null) feedbackText.text = message;
     }
 }

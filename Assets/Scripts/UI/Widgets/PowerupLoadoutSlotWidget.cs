@@ -73,7 +73,7 @@ public class PowerupLoadoutSlotWidget : MonoBehaviour, IBeginDragHandler, IDragH
         {
             if (iconImage != null)
             {
-                iconImage.sprite = icon;
+                iconImage.SetSpriteNative(icon);
                 iconImage.enabled = icon != null;
             }
             if (hasSeparateEmptyRoot)
@@ -107,7 +107,7 @@ public class PowerupLoadoutSlotWidget : MonoBehaviour, IBeginDragHandler, IDragH
             Sprite plus = emptyPlusSprite != null ? emptyPlusSprite : cachedEmptySprite;
             if (plus != null)
             {
-                iconImage.sprite = plus;
+                iconImage.SetSpriteNative(plus);
                 iconImage.enabled = true;
             }
             else

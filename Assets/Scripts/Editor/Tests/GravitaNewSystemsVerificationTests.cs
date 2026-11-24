@@ -295,11 +295,15 @@ public class GravitaNewSystemsVerificationTests : EconomyTestHarnessBase
         Assert.GreaterOrEqual(blindBox.LastRollResults.Count, 3);
         Assert.LessOrEqual(blindBox.LastRollResults.Count, 4);
 
-        // CoinUI multi-item formatting
+        // CoinUI sequential multi-item display (Coins -> Gems -> PowerUp) with numeric-only labels
         GameObject coinGo = CreateTestGameObject("CoinUI");
         TMP_Text coinText = CreateTestText("CoinAmountText", coinGo.transform);
+        GameObject collectBtnGo = CreateTestGameObject("CollectBtn", coinGo.transform);
+        collectBtnGo.AddComponent<RectTransform>();
+        Button collectBtn = collectBtnGo.AddComponent<Button>();
         CoinUI coinUi = coinGo.AddComponent<CoinUI>();
         SetPrivateField(coinUi, "coinsText", coinText);
+        SetPrivateField(coinUi, "collectButton", collectBtn);
 
         var multiBundle = new RewardBundle();
         multiBundle.Add(RewardType.Coins, 80);
@@ -308,9 +312,19 @@ public class GravitaNewSystemsVerificationTests : EconomyTestHarnessBase
 
         coinUi.PrepareDirectReward(multiBundle, alreadyGrantedBase: true);
         coinUi.OpenCoinBonus();
-        StringAssert.Contains("+80 Coins", coinText.text);
-        StringAssert.Contains("+5 Gems", coinText.text);
-        StringAssert.Contains("Kinetic Surge", coinText.text);
+        Assert.AreEqual("80", coinText.text);
+        Assert.AreEqual(2, coinUi.RemainingDirectStepCount);
+
+        collectBtn.onClick.Invoke();
+        Assert.AreEqual("5", coinText.text);
+        Assert.AreEqual(1, coinUi.RemainingDirectStepCount);
+
+        collectBtn.onClick.Invoke();
+        Assert.AreEqual("1", coinText.text);
+        Assert.AreEqual(0, coinUi.RemainingDirectStepCount);
+
+        collectBtn.onClick.Invoke();
+        Assert.IsFalse(coinGo.activeSelf);
     }
 
     [Test]

@@ -17,16 +17,18 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
         PowerUpIds.Echo
     };
 
-    public enum PowerupTab { Equip, Up }
+    public enum PowerupTab { Equip, Up, Skin }
 
     [Header("Skill Data")]
     [SerializeField] private PowerUpData[] powerUpAssets;
 
-    [Header("Tabs (Equip / Up)")]
+    [Header("Tabs (Equip / Up / Skin)")]
     [SerializeField] private Button equipTabButton;
     [SerializeField] private Button upTabButton;
+    [SerializeField] private Button skinTabButton;
     [SerializeField] private GameObject equipRoot;        // EquipUI
     [SerializeField] private GameObject upRoot;           // UpUI
+    [SerializeField] private GameObject skinRoot;         // SkinUI
     [SerializeField, Min(1f)] private float selectedTabScale = 1.2f;
     [SerializeField, Min(0.01f)] private float tabScaleTweenDuration = 0.18f;
 
@@ -41,6 +43,13 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
     [SerializeField] private Transform upgradeContainer;
     [SerializeField] private GameObject upgradeCardPrefab;
 
+    [Header("Skin Tab")]
+    [SerializeField] private CosmeticDatabase cosmeticDatabase;
+    [SerializeField] private Sprite defaultSkinIcon;
+    [SerializeField] private Transform skinContainer;
+    [SerializeField] private GameObject skinItemPrefab;
+    [SerializeField] private Image selectedSkinPreviewImage;
+
     [Header("Optional Animation")]
     [SerializeField] private UIPanelAnimator panelAnimator;
 
@@ -48,11 +57,14 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
     private readonly List<PowerupRowWidget> rowPool = new List<PowerupRowWidget>();
     private readonly List<PowerupUpgradeCardWidget> spawnedUpgradeCards = new List<PowerupUpgradeCardWidget>();
     private readonly List<PowerupUpgradeCardWidget> upgradeCardPool = new List<PowerupUpgradeCardWidget>();
+    private readonly List<PowerupSkinItemWidget> spawnedSkinItems = new List<PowerupSkinItemWidget>();
+    private readonly List<PowerupSkinItemWidget> skinItemPool = new List<PowerupSkinItemWidget>();
 
     private PowerupTab activeTab = PowerupTab.Equip;
     public PowerupTab ActiveTab => activeTab;
     public IReadOnlyList<PowerupRowWidget> SpawnedRows => spawnedRows;
     public IReadOnlyList<PowerupUpgradeCardWidget> SpawnedUpgradeCards => spawnedUpgradeCards;
+    public IReadOnlyList<PowerupSkinItemWidget> SpawnedSkinItems => spawnedSkinItems;
 
     private UIPanelAnimator PanelAnimator => panelAnimator;
     private ProgressionManager PM => ProgressionManager.Instance;
@@ -83,6 +95,7 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
     {
         ConfigureHorizontalScrollContainer(rowContainer);
         ConfigureHorizontalScrollContainer(upgradeContainer);
+        ConfigureHorizontalScrollContainer(skinContainer);
         BindTabs();
         BindSlots();
     }
@@ -91,6 +104,7 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
     {
         ConfigureHorizontalScrollContainer(rowContainer);
         ConfigureHorizontalScrollContainer(upgradeContainer);
+        ConfigureHorizontalScrollContainer(skinContainer);
         BindTabs();
         BindSlots();
         SelectTab(PowerupTab.Equip, playSound: false);
@@ -105,11 +119,16 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
         {
             EconomyManager.Instance.OnCoinsChanged += HandleCoinsChanged;
         }
+        CosmeticService.OnCosmeticsChanged += HandleCosmeticsChanged;
     }
 
     private void OnDisable()
     {
         if (ghost != null) ghost.Hide();
+        if (equipTabButton != null) equipTabButton.transform.DOKill();
+        if (upTabButton != null) upTabButton.transform.DOKill();
+        if (skinTabButton != null) skinTabButton.transform.DOKill();
+
         if (ProgressionManager.Instance != null)
         {
             ProgressionManager.Instance.OnProgressionChanged -= RefreshAll;
@@ -120,6 +139,7 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
         {
             EconomyManager.Instance.OnCoinsChanged -= HandleCoinsChanged;
         }
+        CosmeticService.OnCosmeticsChanged -= HandleCosmeticsChanged;
     }
 
     private static void ConfigureHorizontalScrollContainer(Transform container)
@@ -139,10 +159,13 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
     {
         if (equipTabButton != null) equipTabButton.onClick.RemoveListener(OnEquipTabClicked);
         if (upTabButton != null) upTabButton.onClick.RemoveListener(OnUpTabClicked);
+        if (skinTabButton != null) skinTabButton.onClick.RemoveListener(OnSkinTabClicked);
         if (ghost != null) { ghost.Destroy(); ghost = null; }
     }
 
     private void HandlePowerUpUpgraded(string skillId, int newLevel) => RefreshAll();
+
+    private void HandleCosmeticsChanged() => RefreshAll();
 
     private void HandleCoinsChanged(int newBalance, int delta)
     {
@@ -170,10 +193,16 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
             upTabButton.onClick.RemoveListener(OnUpTabClicked);
             upTabButton.onClick.AddListener(OnUpTabClicked);
         }
+        if (skinTabButton != null)
+        {
+            skinTabButton.onClick.RemoveListener(OnSkinTabClicked);
+            skinTabButton.onClick.AddListener(OnSkinTabClicked);
+        }
     }
 
     private void OnEquipTabClicked() => SelectTab(PowerupTab.Equip);
     private void OnUpTabClicked() => SelectTab(PowerupTab.Up);
+    private void OnSkinTabClicked() => SelectTab(PowerupTab.Skin);
 
     public void SelectTab(PowerupTab tab, bool playSound = true)
     {
@@ -183,9 +212,11 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
 
         if (equipRoot != null) equipRoot.SetActive(tab == PowerupTab.Equip);
         if (upRoot != null) upRoot.SetActive(tab == PowerupTab.Up);
+        if (skinRoot != null) skinRoot.SetActive(tab == PowerupTab.Skin);
 
         AnimateTabButton(equipTabButton, tab == PowerupTab.Equip, instant: !playSound);
         AnimateTabButton(upTabButton, tab == PowerupTab.Up, instant: !playSound);
+        AnimateTabButton(skinTabButton, tab == PowerupTab.Skin, instant: !playSound);
 
         RefreshAll();
     }
@@ -233,10 +264,20 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
     public void RefreshAll()
     {
         RefreshSlots();
-        if (activeTab == PowerupTab.Equip)
-            RebuildRows();
-        else
-            RebuildUpgradeCards();
+        RefreshSelectedSkinPreview();
+
+        switch (activeTab)
+        {
+            case PowerupTab.Up:
+                RebuildUpgradeCards();
+                break;
+            case PowerupTab.Skin:
+                RebuildSkinItems();
+                break;
+            default:
+                RebuildRows();
+                break;
+        }
     }
 
     private void RefreshSlots()
@@ -354,6 +395,140 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
             string capturedId = skillId;
             card.Setup(data, icon, displayName, level, coins, effectiveCost, shardsUsed, isUnlocked, () => OnUpgradeClicked(capturedId, data));
             spawnedUpgradeCards.Add(card);
+        }
+    }
+
+    private void RebuildSkinItems()
+    {
+        if (skinContainer == null || skinItemPrefab == null)
+            return;
+
+        DeactivateNonPooledChildren(skinContainer, skinItemPool);
+        DeactivatePool(skinItemPool, spawnedSkinItems);
+
+        CosmeticDatabase db = ResolveCosmeticDatabase();
+        string equippedId = CosmeticService.GetEquippedPlayerSkinId();
+        Sprite resolvedDefaultIcon = ResolveDefaultSkinIcon(db);
+
+        int activeIndex = 0;
+
+        // Index 0: Always include the default Subject G-0 appearance
+        PowerupSkinItemWidget defaultWidget = GetOrCreatePooledWidget(skinItemPool, skinItemPrefab, skinContainer, activeIndex);
+        if (defaultWidget == null)
+            return;
+
+        defaultWidget.transform.SetSiblingIndex(activeIndex);
+        defaultWidget.transform.localScale = Vector3.one;
+        defaultWidget.gameObject.SetActive(true);
+        defaultWidget.Setup(
+            CosmeticService.DefaultSkinId,
+            resolvedDefaultIcon,
+            Color.white,
+            string.IsNullOrEmpty(equippedId),
+            () => OnSkinSelected(CosmeticService.DefaultSkinId));
+        spawnedSkinItems.Add(defaultWidget);
+        activeIndex++;
+
+        if (db?.Cosmetics != null)
+        {
+            IReadOnlyList<CosmeticDefinition> list = db.Cosmetics;
+            for (int i = 0; i < list.Count; i++)
+            {
+                CosmeticDefinition def = list[i];
+                if (def == null || def.Category != CosmeticCategory.PlayerSkin)
+                    continue;
+                if (string.IsNullOrEmpty(def.CosmeticId) || !CosmeticService.IsOwned(def.CosmeticId))
+                    continue;
+
+                PowerupSkinItemWidget widget = GetOrCreatePooledWidget(skinItemPool, skinItemPrefab, skinContainer, activeIndex);
+                if (widget == null)
+                    break;
+
+                widget.transform.SetSiblingIndex(activeIndex);
+                widget.transform.localScale = Vector3.one;
+                widget.gameObject.SetActive(true);
+                activeIndex++;
+
+                string capturedId = def.CosmeticId;
+                Sprite icon = def.Icon != null ? def.Icon : resolvedDefaultIcon;
+                bool isEquipped = string.Equals(equippedId, capturedId, StringComparison.Ordinal);
+                widget.Setup(capturedId, icon, def.PlayerTint, isEquipped, () => OnSkinSelected(capturedId));
+                spawnedSkinItems.Add(widget);
+            }
+        }
+    }
+
+    private void RefreshSelectedSkinPreview()
+    {
+        if (selectedSkinPreviewImage == null)
+            return;
+
+        CosmeticDatabase db = ResolveCosmeticDatabase();
+        CosmeticDefinition equippedDef = CosmeticService.GetEquippedPlayerSkinDefinition();
+        Sprite icon = equippedDef != null && equippedDef.Icon != null
+            ? equippedDef.Icon
+            : ResolveDefaultSkinIcon(db);
+        Color tint = equippedDef != null ? equippedDef.PlayerTint : Color.white;
+
+        selectedSkinPreviewImage.SetSpriteNative(icon);
+        selectedSkinPreviewImage.color = tint;
+        selectedSkinPreviewImage.enabled = icon != null;
+    }
+
+    private void OnSkinSelected(string cosmeticId)
+    {
+        if (CosmeticService.TryEquipPlayerSkin(cosmeticId))
+        {
+            UIAudio.Play(UISoundType.ButtonClick);
+            RefreshAll();
+        }
+        else
+        {
+            UIAudio.Play(UISoundType.ErrorOrLocked);
+        }
+    }
+
+    private CosmeticDatabase ResolveCosmeticDatabase()
+    {
+        if (cosmeticDatabase != null)
+            return cosmeticDatabase;
+        if (CosmeticService.Instance != null && CosmeticService.Instance.Database != null)
+            return CosmeticService.Instance.Database;
+        return Resources.Load<CosmeticDatabase>("CosmeticDatabase_Main");
+    }
+
+    private Sprite ResolveDefaultSkinIcon(CosmeticDatabase db)
+    {
+        if (defaultSkinIcon != null)
+            return defaultSkinIcon;
+
+        if (db?.Cosmetics != null)
+        {
+            for (int i = 0; i < db.Cosmetics.Count; i++)
+            {
+                CosmeticDefinition def = db.Cosmetics[i];
+                if (def != null && def.Icon != null)
+                    return def.Icon;
+            }
+        }
+
+        return null;
+    }
+
+    private static void DeactivateNonPooledChildren<T>(Transform container, List<T> pool) where T : Component
+    {
+        if (container == null)
+            return;
+
+        for (int i = 0; i < container.childCount; i++)
+        {
+            Transform child = container.GetChild(i);
+            if (child == null)
+                continue;
+
+            bool inPool = child.TryGetComponent(out T widget) && pool.Contains(widget);
+            if (!inPool)
+                child.gameObject.SetActive(false);
         }
     }
 

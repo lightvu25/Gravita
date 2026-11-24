@@ -8,10 +8,9 @@ using UnityEngine.UI;
 /// <summary>
 /// UI widget representing a single Shop Item Card.
 /// Supports GDD v1.0 states:
-///   - Owned PlayerSkin Cosmetics: interactive "EQUIP" / "EQUIPPED" toggle.
+///   - Price display ("100", "FREE", "$2.99") with automatic currency icon toggling.
 ///   - Skill Charge Cap reached (12/12/8): "MAX CAP" disabled state.
-///   - One-time bundles / Remove Ads: "OWNED" disabled state.
-///   - Gem Packs: "Base + Bonus Gems" breakdown.
+///   - Insufficient currency: buyButton non-interactable (no status text spam).
 /// </summary>
 public class ShopItemCardWidget : MonoBehaviour
 {
@@ -54,6 +53,27 @@ public class ShopItemCardWidget : MonoBehaviour
     {
         if (buyButton == null)
             buyButton = GetComponent<Button>();
+        ResolveCostCurrencyIconIfNeeded();
+    }
+
+    private void ResolveCostCurrencyIconIfNeeded()
+    {
+        if (costCurrencyIcon != null || buyButton == null)
+            return;
+
+        Image[] childImages = buyButton.GetComponentsInChildren<Image>(true);
+        for (int i = 0; i < childImages.Length; i++)
+        {
+            Image candidate = childImages[i];
+            if (candidate == null || candidate.gameObject == buyButton.gameObject || candidate == buyButton.targetGraphic)
+                continue;
+
+            if (string.Equals(candidate.gameObject.name, "Icon", StringComparison.OrdinalIgnoreCase))
+            {
+                costCurrencyIcon = candidate;
+                return;
+            }
+        }
     }
 
     private void OnDestroy()
@@ -90,23 +110,14 @@ public class ShopItemCardWidget : MonoBehaviour
     {
         if (boundItem == null) return;
 
+        ResolveCostCurrencyIconIfNeeded();
+
         if (iconImage != null && boundItem.Icon != null)
         {
-            iconImage.sprite = boundItem.Icon;
+            iconImage.SetSpriteNative(boundItem.Icon);
+            iconImage.preserveAspect = true;
+            iconImage.color = ResolveItemIconTint(boundItem);
             iconImage.enabled = true;
-        }
-
-        if (costCurrencyIcon != null)
-        {
-            if (boundItem.CostIcon != null)
-            {
-                costCurrencyIcon.sprite = boundItem.CostIcon;
-                costCurrencyIcon.gameObject.SetActive(true);
-            }
-            else
-            {
-                costCurrencyIcon.gameObject.SetActive(false);
-            }
         }
 
         if (nameText != null)
@@ -123,13 +134,44 @@ public class ShopItemCardWidget : MonoBehaviour
         if (contentsText != null)
             contentsText.text = formattedContents;
 
-        EvaluateButtonDisplayState(boundItem, iapManager, shopManager, out string buttonLabel, out bool interactable);
+        EvaluateButtonDisplayState(
+            boundItem,
+            iapManager,
+            shopManager,
+            out string buttonLabel,
+            out bool interactable,
+            out bool showCurrencyIcon);
+
+        if (costCurrencyIcon != null)
+        {
+            if (showCurrencyIcon && boundItem.CostIcon != null)
+            {
+                costCurrencyIcon.sprite = boundItem.CostIcon;
+                costCurrencyIcon.gameObject.SetActive(true);
+            }
+            else
+            {
+                costCurrencyIcon.gameObject.SetActive(false);
+            }
+        }
 
         if (costText != null)
             costText.text = buttonLabel;
 
         if (buyButton != null)
             buyButton.interactable = interactable;
+    }
+
+    private static Color ResolveItemIconTint(ShopItemDefinition item)
+    {
+        if (TryGetSingleCosmeticId(item, out string cosmeticId))
+        {
+            CosmeticDefinition cosmetic = CosmeticService.ResolveDefinition(cosmeticId);
+            if (cosmetic != null)
+                return cosmetic.PlayerTint;
+        }
+
+        return Color.white;
     }
 
     public static void EvaluateButtonDisplayState(
@@ -139,42 +181,47 @@ public class ShopItemCardWidget : MonoBehaviour
         out string buttonLabel,
         out bool interactable)
     {
+        EvaluateButtonDisplayState(item, iapManager, shopManager, out buttonLabel, out interactable, out _);
+    }
+
+    public static void EvaluateButtonDisplayState(
+        ShopItemDefinition item,
+        IAPManager iapManager,
+        ShopManager shopManager,
+        out string buttonLabel,
+        out bool interactable,
+        out bool showCurrencyIcon)
+    {
         if (item == null)
         {
             buttonLabel = "FREE";
             interactable = false;
+            showCurrencyIcon = false;
             return;
         }
 
-        // Owned PlayerSkin cosmetic -> allow direct Equip / Unequip toggle in Shop
-        if (TryGetSingleCosmeticId(item, out string cosmeticId) && CosmeticService.IsOwned(cosmeticId))
-        {
-            bool isEquipped = string.Equals(CosmeticService.GetEquippedPlayerSkinId(), cosmeticId, StringComparison.Ordinal);
-            buttonLabel = isEquipped ? "EQUIPPED" : "EQUIP";
-            interactable = true;
-            return;
-        }
+        bool usesCurrencyIcon = !item.IsFree
+            && (item.CostType == ShopCostType.Coins || item.CostType == ShopCostType.Gems);
 
         if (shopManager != null && !shopManager.EvaluatePurchase(item, out ShopPurchaseBlockReason blockReason))
         {
-            if (blockReason == ShopPurchaseBlockReason.AlreadyOwned)
-            {
-                buttonLabel = "OWNED";
-                interactable = false;
-                return;
-            }
-
             if (blockReason == ShopPurchaseBlockReason.SkillCapExceeded)
             {
                 buttonLabel = "MAX CAP";
                 interactable = false;
+                showCurrencyIcon = false;
                 return;
             }
+
+            buttonLabel = FormatCost(item, iapManager);
+            interactable = false;
+            showCurrencyIcon = usesCurrencyIcon;
+            return;
         }
 
-        bool legacyOwned = item.IsOneTimePurchase && shopManager != null && shopManager.HasPurchasedOneTime(item.ItemId);
-        buttonLabel = legacyOwned ? "OWNED" : FormatCost(item, iapManager);
-        interactable = !legacyOwned;
+        buttonLabel = FormatCost(item, iapManager);
+        interactable = true;
+        showCurrencyIcon = usesCurrencyIcon;
     }
 
     public static bool TryGetSingleCosmeticId(ShopItemDefinition item, out string cosmeticId)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DG.Tweening;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -27,6 +28,16 @@ public class CoinUI : MonoBehaviour, IUIPanel
     [Header("Optional Animation (Leave Empty for No Panel Animation)")]
     [SerializeField] private UIPanelAnimator panelAnimator;
 
+    private struct RewardDisplayStep
+    {
+        public RewardType Type;
+        public int BaseAmount;
+        public string ItemId;
+        public Sprite Sprite;
+        public Color Tint;
+        public bool ShowNumber;
+    }
+
     private CoinBonusService bonusService;
     private AdRewardService adService;
     private bool buttonsBound;
@@ -40,19 +51,39 @@ public class CoinUI : MonoBehaviour, IUIPanel
     private bool directRewardBaseAlreadyGranted;
     private bool hasDoubledInCurrentSession;
     private int displayedCoinValue;
+    private bool allowDirectRewardAdDouble = true;
+    private readonly List<RewardDisplayStep> directSteps = new List<RewardDisplayStep>();
+    private int currentDirectStepIndex;
+    private Color initialCoinIconColor = Color.white;
+    private bool initialIconColorCaptured;
 
     public bool IsDirectRewardMode => isDirectRewardMode;
     public bool HasDoubledInCurrentSession => hasDoubledInCurrentSession;
     public int DisplayedCoinValue => displayedCoinValue;
+    public int RemainingDirectStepCount =>
+        isDirectRewardMode && directSteps.Count > 0
+            ? Mathf.Max(0, directSteps.Count - 1 - currentDirectStepIndex)
+            : 0;
 
     private void Awake()
     {
+        CaptureInitialIconColor();
         ResolveReferences();
         BindButtons();
     }
 
+    private void CaptureInitialIconColor()
+    {
+        if (!initialIconColorCaptured && rewardIconImage != null)
+        {
+            initialCoinIconColor = rewardIconImage.color;
+            initialIconColorCaptured = true;
+        }
+    }
+
     private void OnEnable()
     {
+        CaptureInitialIconColor();
         ResolveReferences();
         BindButtons();
         Subscribe();
@@ -62,14 +93,28 @@ public class CoinUI : MonoBehaviour, IUIPanel
 
     private void OnDisable()
     {
+        KillPopupTweens();
         Unsubscribe();
         isWaitingForAd = false;
     }
 
     private void OnDestroy()
     {
+        KillPopupTweens();
         Unsubscribe();
         UnbindButtons();
+    }
+
+    private void KillPopupTweens()
+    {
+        if (rewardIconImage == null)
+            return;
+
+        Transform target = rewardIconImage.transform.parent != null
+            ? rewardIconImage.transform.parent
+            : rewardIconImage.transform;
+        target.DOKill();
+        target.localScale = Vector3.one;
     }
 
     public void Show() => OpenCoinBonus();
@@ -85,18 +130,63 @@ public class CoinUI : MonoBehaviour, IUIPanel
 
         var bundle = new RewardBundle();
         bundle.Add(RewardType.Coins, coinAmount);
-        return TryShowRewardPopup(bundle, alreadyGrantedBase, null);
+        return TryShowRewardPopup(bundle, alreadyGrantedBase, null, allowAdDouble: true);
     }
 
     /// <summary>
     /// Opens the <see cref="CoinUI"/> popup (<see cref="UIPanelType.CoinBonus"/>) to display any
-    /// reward bundle (Coins, Gems, or Power-Up) and invokes <paramref name="onClosedCallback"/> when closed.
+    /// reward bundle sequentially and invokes <paramref name="onClosedCallback"/> when finished.
     /// </summary>
-    public static bool TryShowRewardPopup(RewardBundle bundle, bool alreadyGrantedBase = true, Action onClosedCallback = null)
+    public static bool TryShowRewardPopup(
+        RewardBundle bundle,
+        bool alreadyGrantedBase = true,
+        Action onClosedCallback = null,
+        bool allowAdDouble = true)
     {
         if (bundle == null || bundle.IsEmpty)
             return false;
 
+        CoinUI coinPanel = ResolveCoinPanel();
+        if (coinPanel == null)
+            return false;
+
+        coinPanel.PrepareDirectReward(bundle, alreadyGrantedBase, onClosedCallback, allowAdDouble, null);
+        PresentCoinPanel(coinPanel);
+        return true;
+    }
+
+    /// <summary>
+    /// Opens <see cref="CoinUI"/> immediately after a Shop purchase with sequential steps and Ad-double disabled.
+    /// </summary>
+    public static bool TryShowShopPurchaseReward(
+        ShopItemDefinition shopItem,
+        RewardBundle grantedBundle,
+        Action onClosedCallback = null)
+    {
+        RewardBundle effectiveBundle = (grantedBundle != null && !grantedBundle.IsEmpty)
+            ? grantedBundle
+            : (shopItem != null ? shopItem.CreateRewardBundle() : null);
+
+        bool hasSpecialItemVisual = shopItem != null && (shopItem.GrantsRemoveInterstitialAds || shopItem.Icon != null);
+        if ((effectiveBundle == null || effectiveBundle.IsEmpty) && !hasSpecialItemVisual)
+            return false;
+
+        CoinUI coinPanel = ResolveCoinPanel();
+        if (coinPanel == null)
+            return false;
+
+        coinPanel.PrepareDirectReward(
+            effectiveBundle,
+            alreadyGrantedBase: true,
+            onClosedCallback: onClosedCallback,
+            allowAdDouble: false,
+            sourceShopItem: shopItem);
+        PresentCoinPanel(coinPanel);
+        return true;
+    }
+
+    private static CoinUI ResolveCoinPanel()
+    {
         CoinUI coinPanel = null;
         if (UIManager.Instance != null)
             coinPanel = UIManager.Instance.GetPanel<CoinUI>(UIPanelType.CoinBonus);
@@ -104,10 +194,13 @@ public class CoinUI : MonoBehaviour, IUIPanel
         if (coinPanel == null)
             coinPanel = FindAnyObjectByType<CoinUI>(FindObjectsInactive.Include);
 
-        if (coinPanel == null)
-            return false;
+        return coinPanel;
+    }
 
-        coinPanel.PrepareDirectReward(bundle, alreadyGrantedBase, onClosedCallback);
+    private static void PresentCoinPanel(CoinUI coinPanel)
+    {
+        if (coinPanel == null)
+            return;
 
         if (UIManager.Instance != null && UIManager.Instance.IsPanelRegistered(UIPanelType.CoinBonus))
         {
@@ -120,8 +213,6 @@ public class CoinUI : MonoBehaviour, IUIPanel
         {
             coinPanel.OpenCoinBonus();
         }
-
-        return true;
     }
 
     public void PrepareDirectCoinReward(int coinAmount, bool alreadyGrantedBase = true)
@@ -129,23 +220,33 @@ public class CoinUI : MonoBehaviour, IUIPanel
         var bundle = new RewardBundle();
         if (coinAmount > 0)
             bundle.Add(RewardType.Coins, coinAmount);
-        PrepareDirectReward(bundle, alreadyGrantedBase, null);
+        PrepareDirectReward(bundle, alreadyGrantedBase, null, allowAdDouble: true, sourceShopItem: null);
     }
 
-    public void PrepareDirectReward(RewardBundle bundle, bool alreadyGrantedBase = true, Action onClosedCallback = null)
+    public void PrepareDirectReward(
+        RewardBundle bundle,
+        bool alreadyGrantedBase = true,
+        Action onClosedCallback = null,
+        bool allowAdDouble = true,
+        ShopItemDefinition sourceShopItem = null)
     {
+        CaptureInitialIconColor();
         isDirectRewardMode = true;
         directRewardBundle = CloneBundle(bundle);
         directRewardBaseCoins = directRewardBundle != null ? directRewardBundle.CoinCount : 0;
         pendingOnClosedCallback = onClosedCallback;
         directRewardBaseAlreadyGranted = alreadyGrantedBase;
+        allowDirectRewardAdDouble = allowAdDouble;
         hasDoubledInCurrentSession = false;
         displayedCoinValue = 0;
         isWaitingForAd = false;
+        currentDirectStepIndex = 0;
+        BuildDirectSteps(directRewardBundle, sourceShopItem);
     }
 
     public void OpenCoinBonus()
     {
+        CaptureInitialIconColor();
         ResolveReferences();
         BindButtons();
         isWaitingForAd = false;
@@ -160,9 +261,13 @@ public class CoinUI : MonoBehaviour, IUIPanel
 
     public void CloseCoinBonus()
     {
+        KillPopupTweens();
         isWaitingForAd = false;
         isDirectRewardMode = false;
         directRewardBundle = null;
+        directSteps.Clear();
+        currentDirectStepIndex = 0;
+        allowDirectRewardAdDouble = true;
         hasDoubledInCurrentSession = false;
 
         if (panelAnimator != null && gameObject.activeInHierarchy)
@@ -259,7 +364,10 @@ public class CoinUI : MonoBehaviour, IUIPanel
             return;
         }
 
-        ApplyRewardIcon(coinRewardSprite);
+        if (coinsText != null)
+            coinsText.gameObject.SetActive(true);
+
+        ApplyRewardIcon(coinRewardSprite, initialCoinIconColor);
 
         if (hasDoubledInCurrentSession)
         {
@@ -345,6 +453,16 @@ public class CoinUI : MonoBehaviour, IUIPanel
         if (isDirectRewardMode || hasDoubledInCurrentSession)
         {
             EnsurePendingDirectBaseRewardGranted();
+
+            if (isDirectRewardMode && currentDirectStepIndex + 1 < directSteps.Count)
+            {
+                currentDirectStepIndex++;
+                UIAudio.Play(UISoundType.RewardClaim);
+                RefreshUI(animateCurrency: true);
+                PlayStepTransitionPunch();
+                return;
+            }
+
             UIAudio.Play(UISoundType.RewardClaim);
             CloseThroughManagerOrSelf();
             return;
@@ -520,7 +638,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
 
     private bool CanDoubleDirectRewardViaAd()
     {
-        if (hasDoubledInCurrentSession)
+        if (!allowDirectRewardAdDouble || hasDoubledInCurrentSession)
             return false;
 
         if (directRewardBundle != null && directRewardBundle.GemCount > 0)
@@ -541,124 +659,221 @@ public class CoinUI : MonoBehaviour, IUIPanel
                || adService.IsAdAvailable(RewardedAdPlacement.LevelClearCoinDoubler);
     }
 
-    private void RefreshDirectRewardDisplay(bool animateCurrency)
+    private void BuildDirectSteps(RewardBundle bundle, ShopItemDefinition sourceShopItem)
     {
-        int factor = hasDoubledInCurrentSession ? 2 : 1;
+        directSteps.Clear();
 
-        if (directRewardBundle != null && !directRewardBundle.IsEmpty)
+        if (bundle != null && !bundle.IsEmpty)
         {
-            IReadOnlyList<RewardItem> items = directRewardBundle.Items;
+            IReadOnlyList<RewardItem> items = bundle.Items;
             int totalCoins = 0;
             int totalGems = 0;
-            var powerCounts = new List<(string skillId, int count)>();
-            int nonZeroCategories = 0;
+            int coinStepIdx = -1;
+            int gemStepIdx = -1;
+            var powerStepIdxById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var addedCosmetics = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             for (int i = 0; i < items.Count; i++)
             {
                 RewardItem item = items[i];
-                if (item.Amount <= 0) continue;
-
                 switch (item.Type)
                 {
                     case RewardType.Coins:
-                        if (totalCoins == 0) nonZeroCategories++;
+                        if (item.Amount <= 0) break;
                         totalCoins += item.Amount;
-                        break;
-                    case RewardType.Gems:
-                        if (totalGems == 0) nonZeroCategories++;
-                        totalGems += item.Amount;
-                        break;
-                    case RewardType.PowerUp:
-                    {
-                        bool merged = false;
-                        for (int p = 0; p < powerCounts.Count; p++)
+                        if (coinStepIdx < 0)
                         {
-                            if (string.Equals(powerCounts[p].skillId, item.ItemId, StringComparison.OrdinalIgnoreCase))
+                            coinStepIdx = directSteps.Count;
+                            directSteps.Add(new RewardDisplayStep
                             {
-                                powerCounts[p] = (powerCounts[p].skillId, powerCounts[p].count + item.Amount);
-                                merged = true;
-                                break;
-                            }
+                                Type = RewardType.Coins,
+                                BaseAmount = totalCoins,
+                                Sprite = coinRewardSprite,
+                                Tint = initialCoinIconColor,
+                                ShowNumber = true
+                            });
                         }
-                        if (!merged)
+                        else
                         {
-                            powerCounts.Add((item.ItemId, item.Amount));
-                            nonZeroCategories++;
+                            RewardDisplayStep updated = directSteps[coinStepIdx];
+                            updated.BaseAmount = totalCoins;
+                            directSteps[coinStepIdx] = updated;
                         }
                         break;
-                    }
+
+                    case RewardType.Gems:
+                        if (item.Amount <= 0) break;
+                        totalGems += item.Amount;
+                        if (gemStepIdx < 0)
+                        {
+                            gemStepIdx = directSteps.Count;
+                            directSteps.Add(new RewardDisplayStep
+                            {
+                                Type = RewardType.Gems,
+                                BaseAmount = totalGems,
+                                Sprite = gemRewardSprite,
+                                Tint = Color.white,
+                                ShowNumber = true
+                            });
+                        }
+                        else
+                        {
+                            RewardDisplayStep updated = directSteps[gemStepIdx];
+                            updated.BaseAmount = totalGems;
+                            directSteps[gemStepIdx] = updated;
+                        }
+                        break;
+
+                    case RewardType.PowerUp:
+                        if (item.Amount <= 0 || string.IsNullOrEmpty(item.ItemId)) break;
+                        if (powerStepIdxById.TryGetValue(item.ItemId, out int existingPowerIdx))
+                        {
+                            RewardDisplayStep updated = directSteps[existingPowerIdx];
+                            updated.BaseAmount += item.Amount;
+                            directSteps[existingPowerIdx] = updated;
+                        }
+                        else
+                        {
+                            ResolvePowerUpVisuals(item.ItemId, out _, out Sprite powerIcon);
+                            powerStepIdxById[item.ItemId] = directSteps.Count;
+                            directSteps.Add(new RewardDisplayStep
+                            {
+                                Type = RewardType.PowerUp,
+                                BaseAmount = item.Amount,
+                                ItemId = item.ItemId,
+                                Sprite = powerIcon != null ? powerIcon : (sourceShopItem != null ? sourceShopItem.Icon : null),
+                                Tint = Color.white,
+                                ShowNumber = true
+                            });
+                        }
+                        break;
+
+                    case RewardType.Cosmetic:
+                        if (string.IsNullOrEmpty(item.ItemId) || !addedCosmetics.Add(item.ItemId)) break;
+                        CosmeticDefinition skinDef = CosmeticService.ResolveDefinition(item.ItemId);
+                        Sprite skinSprite = skinDef != null && skinDef.Icon != null
+                            ? skinDef.Icon
+                            : (sourceShopItem != null ? sourceShopItem.Icon : null);
+                        Color skinTint = skinDef != null ? skinDef.PlayerTint : Color.white;
+                        directSteps.Add(new RewardDisplayStep
+                        {
+                            Type = RewardType.Cosmetic,
+                            BaseAmount = 1,
+                            ItemId = item.ItemId,
+                            Sprite = skinSprite,
+                            Tint = skinTint,
+                            ShowNumber = false
+                        });
+                        break;
                 }
-            }
-
-            if (nonZeroCategories > 1)
-            {
-                ApplyRewardIcon(coinRewardSprite);
-                var lines = new List<string>(nonZeroCategories);
-                if (totalCoins > 0)
-                    lines.Add($"+{totalCoins * factor} Coins");
-                if (totalGems > 0)
-                    lines.Add($"+{totalGems * factor} Gems");
-                for (int p = 0; p < powerCounts.Count; p++)
-                {
-                    ResolvePowerUpVisuals(powerCounts[p].skillId, out string displayName, out _);
-                    lines.Add($"+{powerCounts[p].count * factor} {displayName}");
-                }
-
-                displayedCoinValue = totalCoins > 0 ? totalCoins * factor : 0;
-                if (coinsText != null)
-                    coinsText.text = string.Join("\n", lines);
-                return;
-            }
-
-            RewardItem primary = default;
-            for (int i = 0; i < items.Count; i++)
-            {
-                if (items[i].Amount > 0)
-                {
-                    primary = items[i];
-                    break;
-                }
-            }
-
-            if (primary.Type == RewardType.Coins)
-            {
-                ApplyRewardIcon(coinRewardSprite);
-                SetDisplayedCoins(primary.Amount * factor, animateCurrency);
-                return;
-            }
-
-            if (primary.Type == RewardType.Gems)
-            {
-                ApplyRewardIcon(gemRewardSprite);
-                int totalGemDisplay = primary.Amount * factor;
-                displayedCoinValue = totalGemDisplay;
-                if (coinsText != null)
-                    coinsText.text = gemRewardSprite != null ? totalGemDisplay.ToString() : $"+{totalGemDisplay} GEMS";
-                return;
-            }
-
-            if (primary.Type == RewardType.PowerUp)
-            {
-                ResolvePowerUpVisuals(primary.ItemId, out string displayName, out Sprite powerIcon);
-                ApplyRewardIcon(powerIcon);
-                int totalCount = primary.Amount * factor;
-                displayedCoinValue = totalCount;
-                if (coinsText != null)
-                    coinsText.text = (rewardIconImage != null && powerIcon != null)
-                        ? $"x{totalCount} {displayName}"
-                        : $"+{totalCount} {displayName}";
-                return;
             }
         }
 
-        ApplyRewardIcon(coinRewardSprite);
-        SetDisplayedCoins(directRewardBaseCoins * factor, animateCurrency);
+        if (directSteps.Count == 0 && sourceShopItem != null && sourceShopItem.Icon != null)
+        {
+            directSteps.Add(new RewardDisplayStep
+            {
+                Type = RewardType.Coins,
+                BaseAmount = 0,
+                ItemId = sourceShopItem.ItemId,
+                Sprite = sourceShopItem.Icon,
+                Tint = Color.white,
+                ShowNumber = false
+            });
+        }
+        else if (directSteps.Count == 0 && directRewardBaseCoins > 0)
+        {
+            directSteps.Add(new RewardDisplayStep
+            {
+                Type = RewardType.Coins,
+                BaseAmount = directRewardBaseCoins,
+                Sprite = coinRewardSprite,
+                Tint = initialCoinIconColor,
+                ShowNumber = true
+            });
+        }
     }
 
-    private void ApplyRewardIcon(Sprite sprite)
+    private void RefreshDirectRewardDisplay(bool animateCurrency)
     {
-        if (rewardIconImage != null && sprite != null)
-            rewardIconImage.sprite = sprite;
+        int factor = hasDoubledInCurrentSession ? 2 : 1;
+
+        if (directSteps.Count > 0)
+        {
+            int safeIndex = Mathf.Clamp(currentDirectStepIndex, 0, directSteps.Count - 1);
+            RewardDisplayStep step = directSteps[safeIndex];
+
+            ApplyRewardIcon(step.Sprite, step.Tint);
+
+            if (coinsText != null)
+                coinsText.gameObject.SetActive(step.ShowNumber);
+
+            if (step.ShowNumber)
+            {
+                int displayValue = step.BaseAmount * factor;
+                displayedCoinValue = displayValue;
+
+                if (step.Type == RewardType.Coins)
+                {
+                    CurrencyUI.Set(coinsText, displayValue, animateCurrency);
+                }
+                else if (coinsText != null)
+                {
+                    coinsText.text = displayValue.ToString();
+                }
+            }
+            else
+            {
+                displayedCoinValue = 0;
+                if (coinsText != null)
+                    coinsText.text = string.Empty;
+            }
+
+            RebuildRewardResultLayout();
+            return;
+        }
+
+        if (coinsText != null)
+            coinsText.gameObject.SetActive(true);
+        ApplyRewardIcon(coinRewardSprite, initialCoinIconColor);
+        SetDisplayedCoins(directRewardBaseCoins * factor, animateCurrency);
+        RebuildRewardResultLayout();
+    }
+
+    private void ApplyRewardIcon(Sprite sprite, Color tint)
+    {
+        if (rewardIconImage == null)
+            return;
+
+        if (sprite != null)
+        {
+            rewardIconImage.SetSpriteNative(sprite);
+            rewardIconImage.preserveAspect = true;
+            rewardIconImage.color = tint;
+            rewardIconImage.enabled = true;
+        }
+    }
+
+    private void RebuildRewardResultLayout()
+    {
+        if (rewardIconImage != null && rewardIconImage.transform.parent is RectTransform layoutParent)
+            LayoutRebuilder.ForceRebuildLayoutImmediate(layoutParent);
+    }
+
+    private void PlayStepTransitionPunch()
+    {
+        if (!Application.isPlaying || rewardIconImage == null)
+            return;
+
+        Transform target = rewardIconImage.transform.parent != null
+            ? rewardIconImage.transform.parent
+            : rewardIconImage.transform;
+
+        target.DOKill();
+        target.localScale = Vector3.one;
+        target.DOPunchScale(Vector3.one * 0.12f, 0.18f, 6, 0.8f)
+            .SetUpdate(true)
+            .SetLink(target.gameObject);
     }
 
     private void ResolvePowerUpVisuals(string skillId, out string displayName, out Sprite icon)

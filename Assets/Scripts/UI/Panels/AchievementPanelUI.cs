@@ -41,6 +41,7 @@ public class AchievementPanelUI : MonoBehaviour, IUIPanel
     private void Awake()
     {
         ConfigureNonBlockingSummarySlider();
+        DeactivateNonPooledContainerChildren();
         BindButtons();
     }
 
@@ -220,6 +221,7 @@ public class AchievementPanelUI : MonoBehaviour, IUIPanel
     {
         if (rowContainer == null || rowPrefab == null) return;
 
+        DeactivateNonPooledContainerChildren();
         spawnedRows.Clear();
         for (int i = rowPool.Count - 1; i >= 0; i--)
         {
@@ -265,6 +267,25 @@ public class AchievementPanelUI : MonoBehaviour, IUIPanel
 
         if (emptyStateRoot != null && emptyStateRoot != rowPrefab)
             emptyStateRoot.SetActive(spawnedRows.Count == 0);
+    }
+
+    private void DeactivateNonPooledContainerChildren()
+    {
+        if (rowContainer == null)
+            return;
+
+        for (int i = 0; i < rowContainer.childCount; i++)
+        {
+            Transform child = rowContainer.GetChild(i);
+            if (child == null)
+                continue;
+            if (emptyStateRoot != null && child.gameObject == emptyStateRoot)
+                continue;
+
+            bool inPool = child.TryGetComponent(out AchievementRowWidget widget) && rowPool.Contains(widget);
+            if (!inPool)
+                child.gameObject.SetActive(false);
+        }
     }
 
     private void SpawnRows(List<AchievementDefinition> list)

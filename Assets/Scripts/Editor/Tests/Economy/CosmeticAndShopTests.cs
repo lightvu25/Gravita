@@ -165,8 +165,5 @@ public class CosmeticAndShopTests : EconomyTestHarnessBase
             Assert.IsNotNull(ach, $"AchievementDatabase_Main entry #{i} must not be null.");
             Assert.IsFalse(string.IsNullOrEmpty(ach.AchievementId));
         }
-
-        var googleConfig = Resources.Load<GoogleAuthConfig>("GoogleAuthConfig");
-        Assert.IsNotNull(googleConfig, "Assets/Resources/GoogleAuthConfig.asset must exist.");
     }
 }

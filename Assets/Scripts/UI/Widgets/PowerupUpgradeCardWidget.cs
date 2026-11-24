@@ -84,7 +84,7 @@ public class PowerupUpgradeCardWidget : MonoBehaviour, IBeginDragHandler, IDragH
 
         if (iconImage != null)
         {
-            iconImage.sprite = icon;
+            iconImage.SetSpriteNative(icon);
             iconImage.enabled = icon != null;
         }
 

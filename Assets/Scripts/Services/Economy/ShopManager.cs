@@ -43,6 +43,7 @@ public class ShopManager : MonoBehaviour
     public ShopDatabase Database => database;
     public IReadOnlyList<LootRollResult> LastLootRollResults => lastLootRollResults;
     public string LastPurchasedLootSummary { get; private set; } = string.Empty;
+    public RewardBundle LastPurchasedRewardBundle { get; private set; }
 
     private void Awake()
     {
@@ -256,12 +257,23 @@ public class ShopManager : MonoBehaviour
         return EvaluatePurchase(item, out _);
     }
 
+    public bool IsItemAlreadyOwned(ShopItemDefinition item)
+    {
+        if (item == null)
+            return false;
+
+        return !EvaluatePurchase(item, out ShopPurchaseBlockReason blockReason)
+            && blockReason == ShopPurchaseBlockReason.AlreadyOwned;
+    }
+
     /// <summary>
     /// Executes an atomic purchase transaction via <see cref="RewardService"/> (for Free/Coins/Gems)
     /// or delegates to <see cref="IAPManager"/> (for Real Money).
     /// </summary>
     public void PurchaseItem(ShopItemDefinition item, Action<bool> onComplete = null)
     {
+        LastPurchasedRewardBundle = null;
+
         if (!EvaluatePurchase(item, out ShopPurchaseBlockReason blockReason))
         {
             Debug.LogWarning($"[ShopManager] Purchase rejected for '{item?.DisplayName}': {blockReason}.");
@@ -286,6 +298,7 @@ public class ShopManager : MonoBehaviour
                 if (success)
                 {
                     LoadFromProfile();
+                    LastPurchasedRewardBundle = item.CreateRewardBundle();
                     OnItemPurchased?.Invoke(item);
                 }
                 onComplete?.Invoke(success);
@@ -368,6 +381,7 @@ public class ShopManager : MonoBehaviour
         if (item.IsOneTimePurchase)
             purchasedOneTimeItemIDs.Add(item.ItemId);
 
+        LastPurchasedRewardBundle = finalPayout != null ? new RewardBundle(finalPayout.Items) : null;
         OnItemPurchased?.Invoke(item);
         Debug.Log($"[ShopManager] Completed purchase for '{item.DisplayName}'.");
         onComplete?.Invoke(true);

@@ -346,13 +346,11 @@ public class AchievementRowWidget : MonoBehaviour
     private void ApplyRowDimensions(float claimedBlend)
     {
         claimedBlend = Mathf.Clamp01(claimedBlend);
-        float heightReduction = ResolveEffectiveHeightReduction() * claimedBlend;
         float widthDelta = claimedRowWidthOffset * claimedBlend;
 
         if (transform is RectTransform rowRect)
         {
-            float baseHeight = initialRowSizeDelta.y > 1f ? initialRowSizeDelta.y : rowRect.sizeDelta.y;
-            float targetHeight = baseHeight > 1f ? Mathf.Max(40f, baseHeight - heightReduction) : rowRect.sizeDelta.y;
+            float targetHeight = initialRowSizeDelta.y > 1f ? initialRowSizeDelta.y : rowRect.sizeDelta.y;
             float targetWidth = Mathf.Abs(claimedRowWidthOffset) > 0.01f
                 ? initialRowSizeDelta.x + widthDelta
                 : rowRect.sizeDelta.x;
@@ -362,9 +360,9 @@ public class AchievementRowWidget : MonoBehaviour
         if (TryGetComponent(out LayoutElement layoutElement))
         {
             if (initialPreferredHeight > 1f)
-                layoutElement.preferredHeight = Mathf.Max(40f, initialPreferredHeight - heightReduction);
+                layoutElement.preferredHeight = initialPreferredHeight;
             if (initialMinHeight > 1f)
-                layoutElement.minHeight = Mathf.Max(40f, initialMinHeight - heightReduction);
+                layoutElement.minHeight = initialMinHeight;
         }
 
         if (progressSlider != null && progressSlider.transform is RectTransform sliderRect && Mathf.Abs(claimedSliderWidthOffset) > 0.01f)
@@ -387,7 +385,7 @@ public class AchievementRowWidget : MonoBehaviour
             return;
         }
 
-        ApplyRowDimensions(0f);
+        ApplyRowDimensions(1f);
 
         float transitionDuration = Mathf.Max(0.05f, claimHideDuration);
         claimSequence = DOTween.Sequence()
@@ -400,26 +398,11 @@ public class AchievementRowWidget : MonoBehaviour
             claimedTickImage.transform.localScale = initialTickScale * 0.35f;
             claimSequence.Append(
                 claimedTickImage.transform
-                    .DOScale(initialTickScale, 0.18f)
+                    .DOScale(initialTickScale, Mathf.Min(0.18f, transitionDuration))
                     .SetEase(Ease.OutBack)
                     .SetUpdate(true));
         }
 
-        float blend = 0f;
-        Tween shrinkHeightTween = DOTween.To(
-                () => blend,
-                val =>
-                {
-                    blend = val;
-                    ApplyRowDimensions(blend);
-                    RebuildParentLayout();
-                },
-                1f,
-                transitionDuration)
-            .SetEase(Ease.OutQuad)
-            .SetUpdate(true);
-
-        claimSequence.Join(shrinkHeightTween);
         claimSequence.AppendCallback(MoveToBottomImmediate);
 
         claimSequence.OnComplete(() =>

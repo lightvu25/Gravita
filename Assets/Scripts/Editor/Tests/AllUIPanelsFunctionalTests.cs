@@ -11,7 +11,7 @@ using UnityEngine.UI;
 /// End-to-end EditMode functional verification across all UI Panels in the project:
 ///   1. SettingUI: verifies removal of IAP Restore & Level Display fields and tests Sound/Music/Haptics/Notify/Login/Close buttons.
 ///   2. ShopUI: verifies removal of Restore button, retention of watchShopAdButton, and 5-category filtering (Currency, Cosmetic, Power, Pack, Offer + All).
-///   3. All other UI panels (UIManager, MainMenuUI, MissionPanelUI, AchievementPanelUI, InGameHUD, PowerupPanelUI, RunnerUI, CampaignMapUI, CoinBonusUI, DailyRewardUI, BlindBoxUI, PauseMenuUI, ResultPanelUI, RevivePopupUI, LoginUI).
+///   3. All other UI panels (UIManager, MainMenuUI, MissionPanelUI, AchievementPanelUI, InGameHUD, PowerupPanelUI, RunnerUI, CampaignMapUI, CoinBonusUI, BlindBoxUI, PauseMenuUI, ResultPanelUI, RevivePopupUI, LoginUI).
 /// </summary>
 public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
 {
@@ -151,7 +151,7 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
         SetPrivateField(shopUI, "categoryTabs", tabs);
         SetPrivateField(shopUI, "coinsText", CreateTestText("CoinsText", shopGo.transform));
         SetPrivateField(shopUI, "gemsText", CreateTestText("GemsText", shopGo.transform));
-        SetPrivateField(shopUI, "feedbackText", CreateTestText("FeedbackText", shopGo.transform));
+        Assert.IsNull(typeof(ShopUI).GetField("feedbackText", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
 
         InvokeLifecycleIfPresent(shopUI, "Awake");
         InvokeLifecycleIfPresent(shopUI, "OnEnable");
@@ -201,7 +201,7 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
         backdropGo.AddComponent<Image>();
         SetPrivateField(uiMgr, "glitchBackdrop", backdropRt);
 
-        // Create and register Screen panels (Shop, Powerups, Map, Runner, Event) + Popup panels (Achievement, Mission, Setting, CoinBonus, DailyReward, Login, Pause, Result, Revive, BlindBox, EventDetail)
+        // Create and register Screen panels (Shop, Powerups, Map, Runner, Event) + Popup panels (Achievement, Mission, Setting, CoinBonus, Login, Pause, Result, Revive, BlindBox, EventDetail)
         var shopGo = CreateTestGameObject("ShopOverlay");
         shopGo.AddComponent<RectTransform>();
         shopGo.AddComponent<ShopUI>();
@@ -229,10 +229,6 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
         var coinBonusGo = CreateTestGameObject("CoinBonusPopup");
         coinBonusGo.AddComponent<RectTransform>();
         var coinBonusUI = coinBonusGo.AddComponent<CoinUI>();
-
-        var dailyGo = CreateTestGameObject("DailyRewardPopup");
-        dailyGo.AddComponent<RectTransform>();
-        var dailyUI = dailyGo.AddComponent<DailyRewardUI>();
 
         var loginGo = CreateTestGameObject("LoginOverlay");
         loginGo.AddComponent<RectTransform>();
@@ -273,7 +269,6 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
             new UIManager.UIPanelMapping { panelType = UIPanelType.Event, panelObject = eventGo, layer = UILayer.Screen },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Mission, panelObject = missionGo, layer = UILayer.Popup },
             new UIManager.UIPanelMapping { panelType = UIPanelType.CoinBonus, panelObject = coinBonusGo, layer = UILayer.Popup },
-            new UIManager.UIPanelMapping { panelType = UIPanelType.DailyReward, panelObject = dailyGo, layer = UILayer.Popup },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Login, panelObject = loginGo, layer = UILayer.Popup },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Pause, panelObject = pauseGo, layer = UILayer.Popup, freezeTime = true },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Result, panelObject = resultGo, layer = UILayer.Popup },
@@ -306,13 +301,12 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
         Assert.AreEqual(UIPanelType.Event, uiMgr.CurrentScreen);
         Assert.IsFalse(backdropGo.activeSelf);
 
-        // 2. Test Popup opening (Achievement, Mission, CoinBonus, DailyReward, Login, Pause, Result, BlindBox, EventDetail) activates GlitchBackdrop
+        // 2. Test Popup opening (Achievement, Mission, CoinBonus, Login, Pause, Result, BlindBox, EventDetail) activates GlitchBackdrop
         UIPanelType[] popupsToVerify =
         {
             UIPanelType.Achievement,
             UIPanelType.Mission,
             UIPanelType.CoinBonus,
-            UIPanelType.DailyReward,
             UIPanelType.Login,
             UIPanelType.Pause,
             UIPanelType.Result,
@@ -806,5 +800,221 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
         Assert.IsNull(typeof(CampaignMapUI).GetField("preLevelLoadoutPopup", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
         Assert.AreEqual(typeof(GameObject), typeof(CampaignMapUI).GetField("worldButtonPrefab", BindingFlags.Instance | BindingFlags.NonPublic)?.FieldType);
         Assert.AreEqual(typeof(GameObject), typeof(CampaignMapUI).GetField("levelNodePrefab", BindingFlags.Instance | BindingFlags.NonPublic)?.FieldType);
+    }
+
+    [Test]
+    public void UIOverhaul_NativePowerIcons_SkinSubTab_ShopOwnedRemovalAndRewardPopup_AndAchievementRowHeight()
+    {
+        var economy = SpawnSingleton<EconomyManager>("Economy");
+        var shopMgr = SpawnSingleton<ShopManager>("ShopManager");
+        var progression = SpawnSingleton<ProgressionManager>("Progression");
+        var cosmeticSvc = SpawnSingleton<CosmeticService>("Cosmetics");
+
+        var seed = new RewardBundle();
+        seed.Add(RewardType.Coins, 1000);
+        RewardService.ExecuteTransaction(new RewardTransaction { Payout = seed, Reason = "TestSeed" });
+
+        // 1. PowerupRowWidget uses SetSpriteNative
+        var texRect = TrackAsset(new Texture2D(16, 32));
+        var texSquare = TrackAsset(new Texture2D(32, 32));
+        var sprRect = TrackAsset(Sprite.Create(texRect, new Rect(0, 0, 16, 32), new Vector2(0.5f, 0.5f), 100f));
+        var sprSquare = TrackAsset(Sprite.Create(texSquare, new Rect(0, 0, 32, 32), new Vector2(0.5f, 0.5f), 100f));
+
+        var canvasGo = CreateTestGameObject("TestCanvas");
+        var canvas = canvasGo.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        var powerRowGo = CreateTestGameObject("PowerRow");
+        powerRowGo.AddComponent<RectTransform>().SetParent(canvasGo.transform, false);
+        var powerImgGo = CreateTestGameObject("Icon");
+        var powerImgRt = powerImgGo.AddComponent<RectTransform>();
+        powerImgRt.SetParent(powerRowGo.transform, false);
+        powerImgRt.sizeDelta = new Vector2(81.25f, 100f);
+        var powerImg = powerImgGo.AddComponent<Image>();
+        var powerRow = powerRowGo.AddComponent<PowerupRowWidget>();
+        SetPrivateField(powerRow, "iconImage", powerImg);
+
+        powerRow.Setup(PowerUpIds.Breaker, sprRect, 1, 12, false, false, null, null, null, null, null);
+        Assert.AreEqual(new Vector2(16f, 32f), powerImgRt.sizeDelta);
+        powerRow.Setup(PowerUpIds.Freeze, sprSquare, 1, 12, false, false, null, null, null, null, null);
+        Assert.AreEqual(new Vector2(32f, 32f), powerImgRt.sizeDelta);
+
+        // 2. PowerupPanelUI Skin 3rd sub-tab lists Default Subject G-0 + owned skins only and equips directly without text labels
+        var cobaltDef = TrackAsset(ScriptableObject.CreateInstance<CosmeticDefinition>());
+        cobaltDef.Configure("skin_cobalt", "Cobalt Core", "", CosmeticCategory.PlayerSkin, previewIcon: sprRect, tint: Color.cyan);
+        var lockedDef = TrackAsset(ScriptableObject.CreateInstance<CosmeticDefinition>());
+        lockedDef.Configure("skin_amber", "Solar Amber", "", CosmeticCategory.PlayerSkin, previewIcon: sprSquare, tint: Color.yellow);
+        var cosmeticDb = TrackAsset(ScriptableObject.CreateInstance<CosmeticDatabase>());
+        cosmeticDb.SetCosmetics(new[] { cobaltDef, lockedDef });
+        cosmeticSvc.SetDatabase(cosmeticDb);
+
+        var powerPanelGo = CreateTestGameObject("PowerupOverlay");
+        powerPanelGo.AddComponent<RectTransform>().SetParent(canvasGo.transform, false);
+        var powerPanel = powerPanelGo.AddComponent<PowerupPanelUI>();
+        var equipTabBtn = CreateTestButton("EquipTabBtn", powerPanelGo.transform);
+        var upTabBtn = CreateTestButton("UpTabBtn", powerPanelGo.transform);
+        var skinTabBtn = CreateTestButton("SkinTabBtn", powerPanelGo.transform);
+        var equipRoot = CreateTestGameObject("EquipUI");
+        equipRoot.transform.SetParent(powerPanelGo.transform, false);
+        var upRoot = CreateTestGameObject("UpUI");
+        upRoot.transform.SetParent(powerPanelGo.transform, false);
+        var skinRoot = CreateTestGameObject("SkinUI");
+        skinRoot.transform.SetParent(powerPanelGo.transform, false);
+        var skinContainerGo = CreateTestGameObject("SkinContainer");
+        skinContainerGo.transform.SetParent(skinRoot.transform, false);
+        var skinContainerRt = skinContainerGo.AddComponent<RectTransform>();
+
+        var skinItemPrefabGo = CreateTestGameObject("SkinItemPrefab");
+        skinItemPrefabGo.AddComponent<RectTransform>();
+        skinItemPrefabGo.SetActive(false);
+        var skinBtn = skinItemPrefabGo.AddComponent<Button>();
+        var skinImgGo = CreateTestGameObject("Icon");
+        skinImgGo.transform.SetParent(skinItemPrefabGo.transform, false);
+        var skinImg = skinImgGo.AddComponent<Image>();
+        var skinHighlight = CreateTestGameObject("SelectedHighlight");
+        skinHighlight.transform.SetParent(skinItemPrefabGo.transform, false);
+        var skinWidgetPrefab = skinItemPrefabGo.AddComponent<PowerupSkinItemWidget>();
+        SetPrivateField(skinWidgetPrefab, "iconImage", skinImg);
+        SetPrivateField(skinWidgetPrefab, "selectedHighlight", skinHighlight);
+        SetPrivateField(skinWidgetPrefab, "selectButton", skinBtn);
+
+        SetPrivateField(powerPanel, "equipTabButton", equipTabBtn);
+        SetPrivateField(powerPanel, "upTabButton", upTabBtn);
+        SetPrivateField(powerPanel, "skinTabButton", skinTabBtn);
+        SetPrivateField(powerPanel, "equipRoot", equipRoot);
+        SetPrivateField(powerPanel, "upRoot", upRoot);
+        SetPrivateField(powerPanel, "skinRoot", skinRoot);
+        SetPrivateField(powerPanel, "cosmeticDatabase", cosmeticDb);
+        SetPrivateField(powerPanel, "defaultSkinIcon", sprSquare);
+        SetPrivateField(powerPanel, "skinContainer", skinContainerRt);
+        SetPrivateField(powerPanel, "skinItemPrefab", skinItemPrefabGo);
+
+        InvokeLifecycleIfPresent(powerPanel, "Awake");
+        InvokeLifecycleIfPresent(powerPanel, "OnEnable");
+        skinTabBtn.onClick.Invoke();
+        Assert.AreEqual(PowerupPanelUI.PowerupTab.Skin, powerPanel.ActiveTab);
+        Assert.AreEqual(1, powerPanel.SpawnedSkinItems.Count, "Unowned skins must not appear in Skin tab; only Default Subject G-0 should appear.");
+        Assert.IsTrue(powerPanel.SpawnedSkinItems[0].IsEquipped);
+
+        // 3. ShopUI hides owned/purchased items, disables unaffordable buyButton, never shows OWNED/EQUIP, and opens CoinUI cleanly
+        var coinUiGo = CreateTestGameObject("RewardPopup");
+        coinUiGo.AddComponent<RectTransform>().SetParent(canvasGo.transform, false);
+        var coinUi = coinUiGo.AddComponent<CoinUI>();
+        var rewardIconGo = CreateTestGameObject("RewardIcon");
+        rewardIconGo.transform.SetParent(coinUiGo.transform, false);
+        var rewardIconImg = rewardIconGo.AddComponent<Image>();
+        rewardIconImg.color = new Color(1f, 0.85f, 0.2f, 1f);
+        var rewardTxt = CreateTestText("IconText", coinUiGo.transform);
+        var collectBtn = CreateTestButton("CollectBtn", coinUiGo.transform);
+        var adDoubleBtn = CreateTestButton("CollectAdBtn", coinUiGo.transform);
+        SetPrivateField(coinUi, "rewardIconImage", rewardIconImg);
+        SetPrivateField(coinUi, "coinsText", rewardTxt);
+        SetPrivateField(coinUi, "collectButton", collectBtn);
+        SetPrivateField(coinUi, "collectAdButton", adDoubleBtn);
+        SetPrivateField(coinUi, "coinRewardSprite", sprSquare);
+        SetPrivateField(coinUi, "gemRewardSprite", sprRect);
+        InvokeLifecycleIfPresent(coinUi, "Awake");
+        coinUiGo.SetActive(false);
+
+        var affordableSkin = TrackAsset(ScriptableObject.CreateInstance<ShopItemDefinition>());
+        affordableSkin.Configure(
+            "shop_skin_cobalt", "Cobalt Core", "", ShopItemCategory.Cosmetic,
+            ShopCostType.Coins, 600,
+            new[] { new RewardItem(RewardType.Cosmetic, 1, "skin_cobalt") },
+            oneTime: true, itemIcon: sprRect, explicitTab: ShopTabCategory.Cosmetic);
+        var expensiveSkin = TrackAsset(ScriptableObject.CreateInstance<ShopItemDefinition>());
+        expensiveSkin.Configure(
+            "shop_skin_amber", "Solar Amber", "", ShopItemCategory.Cosmetic,
+            ShopCostType.Coins, 5000,
+            new[] { new RewardItem(RewardType.Cosmetic, 1, "skin_amber") },
+            oneTime: true, itemIcon: sprSquare, explicitTab: ShopTabCategory.Cosmetic);
+        var testShopDb = TrackAsset(ScriptableObject.CreateInstance<ShopDatabase>());
+        typeof(ShopDatabase).GetField("items", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(testShopDb, new List<ShopItemDefinition> { affordableSkin, expensiveSkin });
+
+        var shopGo = CreateTestGameObject("ShopOverlay");
+        shopGo.AddComponent<RectTransform>().SetParent(canvasGo.transform, false);
+        var shopUI = shopGo.AddComponent<ShopUI>();
+        var itemsContainerGo = CreateTestGameObject("Items");
+        itemsContainerGo.transform.SetParent(shopGo.transform, false);
+        var itemsContainer = itemsContainerGo.AddComponent<RectTransform>();
+        var cardPrefab = CreateTestGameObject("ShopCardPrefab");
+        cardPrefab.SetActive(false);
+        var cardWidget = cardPrefab.AddComponent<ShopItemCardWidget>();
+        var cardIconGo = CreateTestGameObject("CardIcon");
+        cardIconGo.transform.SetParent(cardPrefab.transform, false);
+        var cardIcon = cardIconGo.AddComponent<Image>();
+        var buyBtn = CreateTestButton("BuyBtn", cardPrefab.transform);
+        var currencyIconGo = CreateTestGameObject("Icon");
+        currencyIconGo.transform.SetParent(buyBtn.transform, false);
+        var currencyIcon = currencyIconGo.AddComponent<Image>();
+        var costTxt = CreateTestText("CostText", buyBtn.transform);
+        SetPrivateField(cardWidget, "iconImage", cardIcon);
+        SetPrivateField(cardWidget, "costCurrencyIcon", currencyIcon);
+        SetPrivateField(cardWidget, "costText", costTxt);
+        SetPrivateField(cardWidget, "buyButton", buyBtn);
+
+        SetPrivateField(shopUI, "shopDatabase", testShopDb);
+        SetPrivateField(shopUI, "itemsContainer", itemsContainer);
+        SetPrivateField(shopUI, "itemCardPrefab", cardPrefab);
+        SetPrivateField(shopUI, "categoryTabs", new List<ShopUI.ShopCategoryTabBinding>
+        {
+            new ShopUI.ShopCategoryTabBinding { category = ShopTabCategory.Cosmetic, tabButton = CreateTestButton("CosmeticTab", shopGo.transform) }
+        });
+
+        InvokeLifecycleIfPresent(shopUI, "Awake");
+        InvokeLifecycleIfPresent(shopUI, "OnEnable");
+        Assert.AreEqual(2, shopUI.SpawnedWidgets.Count);
+        Assert.IsTrue(shopUI.SpawnedWidgets[0].GetComponentInChildren<Button>(true).interactable, "Affordable Cobalt item should be interactable.");
+        Assert.AreEqual("600", shopUI.SpawnedWidgets[0].CostText.text);
+        Assert.IsFalse(shopUI.SpawnedWidgets[1].GetComponentInChildren<Button>(true).interactable, "Unaffordable Amber item should be disabled.");
+        Assert.AreEqual("5000", shopUI.SpawnedWidgets[1].CostText.text);
+
+        // Purchase Cobalt Core -> disappears from Shop, opens CoinUI with Ad button hidden, appears in PowerupPanelUI Skin tab!
+        shopUI.SpawnedWidgets[0].GetComponentInChildren<Button>(true).onClick.Invoke();
+        Assert.AreEqual(1, shopUI.SpawnedWidgets.Count, "Purchased skin must be removed from Shop immediately.");
+        bool stillHasCobalt = false;
+        for (int i = 0; i < shopUI.SpawnedWidgets.Count; i++)
+        {
+            if (shopUI.SpawnedWidgets[i].Item == affordableSkin)
+                stillHasCobalt = true;
+        }
+        Assert.IsFalse(stillHasCobalt);
+        Assert.IsTrue(coinUiGo.activeSelf, "RewardPopup must open automatically after Shop purchase.");
+        Assert.IsFalse(adDoubleBtn.gameObject.activeSelf, "Ad double button must be disabled for Shop purchases.");
+        Assert.IsFalse(rewardTxt.gameObject.activeSelf, "Skin reward step must hide numeric coinsText cleanly.");
+
+        // Close RewardPopup and verify Skin tab now shows Default + Cobalt Core and equips Cobalt on click
+        collectBtn.onClick.Invoke();
+        Assert.IsFalse(coinUiGo.activeSelf);
+
+        powerPanel.SelectTab(PowerupPanelUI.PowerupTab.Skin, playSound: false);
+        Assert.AreEqual(2, powerPanel.SpawnedSkinItems.Count, "Skin tab must list Default + newly bought Cobalt Core.");
+        powerPanel.SpawnedSkinItems[1].Button.onClick.Invoke();
+        Assert.AreEqual("skin_cobalt", CosmeticService.GetEquippedPlayerSkinId());
+        Assert.IsTrue(powerPanel.SpawnedSkinItems[1].IsEquipped);
+
+        // 4. AchievementRowWidget preserves 230px row height after being claimed (no vertical overlap)
+        var achRowGo = CreateTestGameObject("AchRow");
+        var achRt = achRowGo.AddComponent<RectTransform>();
+        achRt.SetParent(canvasGo.transform, false);
+        achRt.sizeDelta = new Vector2(1000f, 230f);
+        var achLe = achRowGo.AddComponent<LayoutElement>();
+        achLe.minHeight = 230f;
+        achLe.preferredHeight = 230f;
+        var achWidget = achRowGo.AddComponent<AchievementRowWidget>();
+        var achTickGo = CreateTestGameObject("Tick");
+        achTickGo.transform.SetParent(achRowGo.transform, false);
+        var achTick = achTickGo.AddComponent<Image>();
+        SetPrivateField(achWidget, "claimedTickImage", achTick);
+
+        var achDef = TrackAsset(ScriptableObject.CreateInstance<AchievementDefinition>());
+        achDef.Configure("ach_height_test", "Height Test", "Desc", MissionService.MissionType.CompleteLevels, 1, MissionRewardType.Coins, 50);
+        ProfileData achProfile = SaveManager.loadProfile();
+        achProfile.lifetimeValidLevelClears = 5;
+        SaveManager.TrySaveProfile(achProfile);
+        Assert.IsTrue(AchievementService.TryClaim(achDef));
+
+        achWidget.Setup(achDef, null);
+        Assert.AreEqual(230f, achRt.sizeDelta.y, 0.01f, "Claimed Achievement row must retain its full 230px height.");
+        Assert.AreEqual(230f, achLe.preferredHeight, 0.01f, "Claimed Achievement LayoutElement preferredHeight must stay 230px.");
     }
 }

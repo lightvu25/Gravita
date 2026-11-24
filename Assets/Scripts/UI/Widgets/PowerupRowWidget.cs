@@ -50,7 +50,7 @@ public class PowerupRowWidget : MonoBehaviour, IBeginDragHandler, IDragHandler, 
 
         if (iconImage != null)
         {
-            iconImage.sprite = icon;
+            iconImage.SetSpriteNative(icon);
             iconImage.enabled = icon != null;
         }
 

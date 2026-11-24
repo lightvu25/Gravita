@@ -23,7 +23,7 @@ public class PowerupDragGhost
     public void Show(Sprite icon, Vector2 screenPos, Camera cam)
     {
         if (image == null) return;
-        image.sprite = icon;
+        image.SetSpriteNative(icon);
         image.gameObject.SetActive(true);
         Move(screenPos, cam);
     }
