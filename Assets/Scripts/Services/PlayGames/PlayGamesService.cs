@@ -400,7 +400,7 @@ public class PlayGamesService : MonoBehaviour, IPlayGamesService
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStaticState()
+    public static void ResetStaticState()
     {
         Instance = null;
     }
@@ -437,7 +437,7 @@ public class PlayGamesService : MonoBehaviour, IPlayGamesService
     {
         if (Instance != null && !ReferenceEquals(Instance, this))
         {
-            Destroy(this);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this, destroyGameObjectWhenStandalone: true);
             return;
         }
 
@@ -445,7 +445,7 @@ public class PlayGamesService : MonoBehaviour, IPlayGamesService
         if (cloudSave == null)
             cloudSave = new PlayGamesCloudSaveProvider(this);
 
-        if (Application.isPlaying)
+        if (Application.isPlaying && transform.parent == null)
             DontDestroyOnLoad(gameObject);
 
         SubscribeAchievements();
@@ -509,8 +509,7 @@ public class PlayGamesService : MonoBehaviour, IPlayGamesService
         if (!authed)
             return AuthResult.Fail("Google Play Games sign-in was cancelled or unavailable.");
 
-        if (Application.isPlaying)
-            AnalyticsService.UpdateUserId(Backend.UserId);
+        AnalyticsService.UpdateUserId(Backend.UserId);
 
         return AuthResult.Ok(Backend.UserId);
     }

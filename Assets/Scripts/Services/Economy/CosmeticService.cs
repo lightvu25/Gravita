@@ -6,7 +6,7 @@ using UnityEngine;
 /// Manages permanent cosmetic ownership and active selection (v1.0: Player Skins for Subject G-0).
 /// Purely visual — never alters movement physics, colliders, or velocity readability (GDD §6).
 /// </summary>
-public class CosmeticService : MonoBehaviour
+public class CosmeticService : MonoBehaviour, IPersistentManagedService
 {
     public const string DefaultSkinId = "";
 
@@ -17,30 +17,78 @@ public class CosmeticService : MonoBehaviour
     /// <summary>Fired whenever cosmetic ownership or equipped skin changes.</summary>
     public static event Action OnCosmeticsChanged;
 
+    public bool IsInitialized { get; private set; }
+    private bool isInitializing;
+
     public CosmeticDatabase Database => database;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        Instance = null;
+        OnCosmeticsChanged = null;
+    }
 
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
+        if (Instance != null && !ReferenceEquals(Instance, this))
         {
-            Destroy(this);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
             return;
         }
 
-        Instance = this;
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
+
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
         if (database == null)
             database = Resources.Load<CosmeticDatabase>("CosmeticDatabase_Main");
+        IsInitialized = true;
+        isInitializing = false;
+    }
+
+    private void OnEnable()
+    {
+        if (!IsInitialized)
+            return;
+    }
+
+    private void OnDisable()
+    {
     }
 
     private void OnDestroy()
     {
-        if (Instance == this)
+        if (ReferenceEquals(Instance, this))
             Instance = null;
+    }
+
+    public void ReloadFromProfile()
+    {
+        OnCosmeticsChanged?.Invoke();
     }
 
     public void SetDatabase(CosmeticDatabase customDatabase)
     {
-        if (Instance == null)
+        if (Instance == null && !PersistentRoot.HasPersistentRootAncestor(this))
             Instance = this;
 
         database = customDatabase;

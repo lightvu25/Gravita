@@ -40,16 +40,30 @@ public class FirebaseService : MonoBehaviour
 
     private FirebaseApp app;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        Instance = null;
+    }
+
     private void Awake()
     {
-        if (Instance != null)
+        if (Instance != null && !ReferenceEquals(Instance, this))
         {
-            Destroy(gameObject);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this, destroyGameObjectWhenStandalone: true);
             return;
         }
 
         Instance = this;
-        DontDestroyOnLoad(gameObject);
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
+    }
+
+    public void SimulateReadyForTesting(FirebaseAnalyticsProvider customProvider = null)
+    {
+        SetStatus(Status.Ready);
+        if (AnalyticsService.Instance != null)
+            AnalyticsService.ConnectFirebaseAnalytics(UserId, customProvider);
     }
 
     private void OnDestroy()
@@ -85,7 +99,7 @@ public class FirebaseService : MonoBehaviour
                 return;
             }
 
-            if (Application.isPlaying)
+            if (AnalyticsService.Instance != null)
                 AnalyticsService.ConnectFirebaseAnalytics(UserId);
 
             SetStatus(Status.Ready);

@@ -22,9 +22,11 @@ public struct SceneMusicEntry
     public float fadeDuration;
 }
 
-public class MusicManager : MonoBehaviour
+public class MusicManager : MonoBehaviour, IPersistentManagedService
 {
     public static MusicManager Instance { get; private set; }
+    public bool IsInitialized { get; private set; }
+    public bool IsSubscribed => isSubscribed;
 
     [Header("Audio Sources")]
     [SerializeField] private AudioSource musicSource;
@@ -50,6 +52,8 @@ public class MusicManager : MonoBehaviour
 
     private Coroutine musicCrossfadeCoroutine;
     private Coroutine ambientCrossfadeCoroutine;
+    private bool isInitializing;
+    private bool isSubscribed;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     public static void ResetStaticState()
@@ -62,20 +66,35 @@ public class MusicManager : MonoBehaviour
 
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
+        if (Instance != null && !ReferenceEquals(Instance, this))
         {
             Instance.AdoptMissingReferencesFrom(this);
-            if (Application.isPlaying)
-                Destroy(gameObject);
-            else
-                DestroyImmediate(gameObject);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this, destroyGameObjectWhenStandalone: true);
             return;
         }
 
-        Instance = this;
-        if (Application.isPlaying)
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
             DontDestroyOnLoad(gameObject);
 
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
         musicVolume = Mathf.Clamp(PlayerPrefs.GetInt(PREF_KEY, 4), 0, MUSIC_VOLUME_MAX);
         int defaultPrev = musicVolume > 0 ? musicVolume : 4;
         previousMusicVolume = Mathf.Clamp(PlayerPrefs.GetInt(PREV_PREF_KEY, defaultPrev), 1, MUSIC_VOLUME_MAX);
@@ -89,7 +108,47 @@ public class MusicManager : MonoBehaviour
         if (musicSource != null)
             musicSource.time = musicTime;
 
+        IsInitialized = true;
+        isInitializing = false;
+
+        if (isActiveAndEnabled)
+            AttachRuntimeListeners();
+
+        ApplyMixerVolume();
+
+        if (Application.isPlaying && isActiveAndEnabled)
+            OnSceneLoaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);
+    }
+
+    private void OnEnable()
+    {
+        if (!IsInitialized)
+            return;
+
+        AttachRuntimeListeners();
+    }
+
+    private void OnDisable()
+    {
+        DetachRuntimeListeners();
+    }
+
+    private void AttachRuntimeListeners()
+    {
+        if (isSubscribed)
+            return;
+
         SceneManager.sceneLoaded += OnSceneLoaded;
+        isSubscribed = true;
+    }
+
+    private void DetachRuntimeListeners()
+    {
+        if (!isSubscribed)
+            return;
+
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        isSubscribed = false;
     }
 
     public void AdoptMissingReferencesFrom(MusicManager donor)
@@ -190,8 +249,8 @@ public class MusicManager : MonoBehaviour
 
     private void OnDestroy()
     {
-        SceneManager.sceneLoaded -= OnSceneLoaded;
-        if (Instance == this)
+        DetachRuntimeListeners();
+        if (ReferenceEquals(Instance, this))
             Instance = null;
     }
 
@@ -222,6 +281,9 @@ public class MusicManager : MonoBehaviour
 
     private void Start()
     {
+        if (!IsInitialized)
+            return;
+
         ApplyMixerVolume();
 
         if (musicCrossfadeCoroutine == null && musicSource != null)
@@ -230,7 +292,8 @@ public class MusicManager : MonoBehaviour
         if (ambientCrossfadeCoroutine == null && ambientSource != null)
             ambientSource.volume = 1f;
 
-        OnSceneLoaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);
+        if (Application.isPlaying)
+            OnSceneLoaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);
     }
 
     private void Update()

@@ -5,65 +5,119 @@ using UnityEngine;
 /// Central observer bridging gameplay, progression, currency ledger, Power Skills,
 /// Ads, IAP, and Mission events into <see cref="AnalyticsService"/> (Gravita Economy GDD §13).
 /// </summary>
-public class AnalyticsEventObserver : MonoBehaviour
+public class AnalyticsEventObserver : MonoBehaviour, IPersistentManagedService
 {
-    private LevelFlowController flowController;
-    private ProgressionManager progression;
-    private ShopManager shopManager;
-    private AdRewardService adRewardService;
-    private DailyRewardService dailyRewardService;
-    private CoinBonusService coinBonusService;
+    public static AnalyticsEventObserver Instance { get; private set; }
+
+    public bool IsInitialized { get; private set; }
+    public bool IsSubscribed => isSubscribed;
+
+    private ProgressionManager subscribedProgression;
+    private ShopManager subscribedShopManager;
+    private AdRewardService subscribedAdRewardService;
+    private CoinBonusService subscribedCoinBonusService;
 
     private LevelState lastLevelState = LevelState.Idle;
-    private bool subscribed;
+    private bool isInitializing;
+    private bool isSubscribed;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        Instance = null;
+    }
 
     private void Awake()
     {
-        flowController     = LevelFlowController.ResolveInstance();
-        progression        = ProgressionManager.Instance != null ? ProgressionManager.Instance : FindAnyObjectByType<ProgressionManager>();
-        shopManager        = ShopManager.Instance != null ? ShopManager.Instance : FindAnyObjectByType<ShopManager>();
-        adRewardService    = AdRewardService.Instance != null ? AdRewardService.Instance : FindAnyObjectByType<AdRewardService>();
-        dailyRewardService = DailyRewardService.Instance != null ? DailyRewardService.Instance : FindAnyObjectByType<DailyRewardService>();
-        coinBonusService   = CoinBonusService.Instance != null ? CoinBonusService.Instance : FindAnyObjectByType<CoinBonusService>();
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
 
-        Subscribe();
+        if (Instance != null && !ReferenceEquals(Instance, this))
+        {
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
+            return;
+        }
+
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
+
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
+        IsInitialized = true;
+        isInitializing = false;
+
+        if (isActiveAndEnabled)
+            AttachRuntimeListeners();
+    }
+
+    private void OnEnable()
+    {
+        if (!IsInitialized)
+            return;
+
+        AttachRuntimeListeners();
+    }
+
+    private void OnDisable()
+    {
+        DetachRuntimeListeners();
     }
 
     private void OnDestroy()
     {
-        Unsubscribe();
+        DetachRuntimeListeners();
+        if (ReferenceEquals(Instance, this))
+            Instance = null;
     }
 
-    private void Subscribe()
+    private void AttachRuntimeListeners()
     {
-        if (subscribed) return;
-        subscribed = true;
+        if (isSubscribed)
+            return;
 
-        if (flowController != null)
-        {
-            flowController.OnLevelStarted         += HandleLevelStarted;
-            flowController.OnLevelCompleted       += HandleLevelCompleted;
-            flowController.OnLevelFailed          += HandleLevelFailed;
-            flowController.OnLevelRestarted       += HandleLevelRestarted;
-            flowController.OnStateChanged         += HandleLevelStateChanged;
-            flowController.OnReturnToMapRequested += HandleReturnToMap;
-            lastLevelState = flowController.CurrentState;
-        }
+        isSubscribed = true;
 
-        if (progression != null)
-            progression.OnLevelUnlocked += HandleLevelUnlocked;
+        // Static scene-agnostic level event bus (ISS-03 fix)
+        LevelEvents.OnLevelStarted         += HandleLevelStarted;
+        LevelEvents.OnLevelCompleted       += HandleLevelCompleted;
+        LevelEvents.OnLevelFailed          += HandleLevelFailed;
+        LevelEvents.OnLevelRestarted       += HandleLevelRestarted;
+        LevelEvents.OnStateChanged         += HandleLevelStateChanged;
+        LevelEvents.OnReturnToMapRequested += HandleReturnToMap;
 
-        if (shopManager != null)
-            shopManager.OnItemPurchased += HandleItemPurchased;
+        LevelFlowController currentFlow = LevelFlowController.Instance;
+        if (currentFlow != null)
+            lastLevelState = currentFlow.CurrentState;
 
-        if (adRewardService != null)
-            adRewardService.OnAdRewardGranted += HandleAdRewardGranted;
+        subscribedProgression = ProgressionManager.Instance != null ? ProgressionManager.Instance : FindAnyObjectByType<ProgressionManager>();
+        if (subscribedProgression != null)
+            subscribedProgression.OnLevelUnlocked += HandleLevelUnlocked;
 
-        if (dailyRewardService != null)
-            dailyRewardService.OnDailyRewardClaimed += HandleDailyRewardClaimed;
+        subscribedShopManager = ShopManager.Instance != null ? ShopManager.Instance : FindAnyObjectByType<ShopManager>();
+        if (subscribedShopManager != null)
+            subscribedShopManager.OnItemPurchased += HandleItemPurchased;
 
-        if (coinBonusService != null)
-            coinBonusService.OnCoinBonusClaimed += HandleCoinBonusCollected;
+        subscribedAdRewardService = AdRewardService.Instance != null ? AdRewardService.Instance : FindAnyObjectByType<AdRewardService>();
+        if (subscribedAdRewardService != null)
+            subscribedAdRewardService.OnAdRewardGranted += HandleAdRewardGranted;
+
+        subscribedCoinBonusService = CoinBonusService.Instance != null ? CoinBonusService.Instance : FindAnyObjectByType<CoinBonusService>();
+        if (subscribedCoinBonusService != null)
+            subscribedCoinBonusService.OnCoinBonusClaimed += HandleCoinBonusCollected;
 
         // Economy GDD §13 static domain hooks
         EconomyManager.OnCurrencyLedgerEvent              += HandleCurrencyLedgerEvent;
@@ -83,35 +137,35 @@ public class AnalyticsEventObserver : MonoBehaviour
         MissionService.OnMissionRewardClaimed             += HandleMissionRewardClaimed;
     }
 
-    private void Unsubscribe()
+    private void DetachRuntimeListeners()
     {
-        if (!subscribed) return;
-        subscribed = false;
+        if (!isSubscribed)
+            return;
 
-        if (flowController != null)
-        {
-            flowController.OnLevelStarted         -= HandleLevelStarted;
-            flowController.OnLevelCompleted       -= HandleLevelCompleted;
-            flowController.OnLevelFailed          -= HandleLevelFailed;
-            flowController.OnLevelRestarted       -= HandleLevelRestarted;
-            flowController.OnStateChanged         -= HandleLevelStateChanged;
-            flowController.OnReturnToMapRequested -= HandleReturnToMap;
-        }
+        isSubscribed = false;
 
-        if (progression != null)
-            progression.OnLevelUnlocked -= HandleLevelUnlocked;
+        LevelEvents.OnLevelStarted         -= HandleLevelStarted;
+        LevelEvents.OnLevelCompleted       -= HandleLevelCompleted;
+        LevelEvents.OnLevelFailed          -= HandleLevelFailed;
+        LevelEvents.OnLevelRestarted       -= HandleLevelRestarted;
+        LevelEvents.OnStateChanged         -= HandleLevelStateChanged;
+        LevelEvents.OnReturnToMapRequested -= HandleReturnToMap;
 
-        if (shopManager != null)
-            shopManager.OnItemPurchased -= HandleItemPurchased;
+        if (subscribedProgression != null)
+            subscribedProgression.OnLevelUnlocked -= HandleLevelUnlocked;
+        subscribedProgression = null;
 
-        if (adRewardService != null)
-            adRewardService.OnAdRewardGranted -= HandleAdRewardGranted;
+        if (subscribedShopManager != null)
+            subscribedShopManager.OnItemPurchased -= HandleItemPurchased;
+        subscribedShopManager = null;
 
-        if (dailyRewardService != null)
-            dailyRewardService.OnDailyRewardClaimed -= HandleDailyRewardClaimed;
+        if (subscribedAdRewardService != null)
+            subscribedAdRewardService.OnAdRewardGranted -= HandleAdRewardGranted;
+        subscribedAdRewardService = null;
 
-        if (coinBonusService != null)
-            coinBonusService.OnCoinBonusClaimed -= HandleCoinBonusCollected;
+        if (subscribedCoinBonusService != null)
+            subscribedCoinBonusService.OnCoinBonusClaimed -= HandleCoinBonusCollected;
+        subscribedCoinBonusService = null;
 
         EconomyManager.OnCurrencyLedgerEvent              -= HandleCurrencyLedgerEvent;
         CampaignEconomyService.OnLevelEconomySettled      -= HandleLevelEconomySettled;
@@ -134,54 +188,55 @@ public class AnalyticsEventObserver : MonoBehaviour
     //  Level
     // ─────────────────────────────────────────────────────────────
 
-    private void HandleLevelStarted()
+    private void HandleLevelStarted(LevelFlowController flow)
     {
-        var level = flowController != null ? flowController.CurrentLevelData : null;
+        LevelData level = flow != null ? flow.CurrentLevelData : null;
+        lastLevelState = flow != null ? flow.CurrentState : LevelState.Playing;
         AnalyticsService.Track(AnalyticsEvents.LevelStarted, LevelParams(level));
     }
 
-    private void HandleLevelCompleted()
+    private void HandleLevelCompleted(LevelFlowController flow)
     {
-        var level = flowController != null ? flowController.CurrentLevelData : null;
-        var p = LevelParams(level);
+        LevelData level = flow != null ? flow.CurrentLevelData : null;
+        Dictionary<string, object> p = LevelParams(level);
 
         if (level != null && ProgressionManager.Instance != null)
             p["stars"] = ProgressionManager.Instance.GetLevelStars(level.LevelId);
 
-        if (flowController != null)
+        if (flow != null)
         {
-            p["moves_used"] = flowController.MovesUsedThisRun;
-            p["used_skill"] = flowController.UsedAnySkillThisRun;
+            p["moves_used"] = flow.MovesUsedThisRun;
+            p["used_skill"] = flow.UsedAnySkillThisRun;
         }
 
         AnalyticsService.Track(AnalyticsEvents.LevelCompleted, p);
     }
 
-    private void HandleLevelFailed(string reason)
+    private void HandleLevelFailed(LevelFlowController flow, string reason)
     {
-        var level = flowController != null ? flowController.CurrentLevelData : null;
-        var p = LevelParams(level);
+        LevelData level = flow != null ? flow.CurrentLevelData : null;
+        Dictionary<string, object> p = LevelParams(level);
         p["reason"] = reason;
         AnalyticsService.Track(AnalyticsEvents.LevelFailed, p);
     }
 
-    private void HandleLevelRestarted()
+    private void HandleLevelRestarted(LevelFlowController flow)
     {
-        var level = flowController != null ? flowController.CurrentLevelData : null;
+        LevelData level = flow != null ? flow.CurrentLevelData : null;
         AnalyticsService.Track(AnalyticsEvents.LevelRestarted, LevelParams(level));
     }
 
-    private void HandleLevelStateChanged(LevelState state)
+    private void HandleLevelStateChanged(LevelFlowController flow, LevelState state)
     {
         if (state != LevelState.Idle)
             lastLevelState = state;
     }
 
-    private void HandleReturnToMap()
+    private void HandleReturnToMap(LevelFlowController flow)
     {
         if (lastLevelState == LevelState.Playing)
         {
-            var level = flowController != null ? flowController.CurrentLevelData : null;
+            LevelData level = flow != null ? flow.CurrentLevelData : null;
             AnalyticsService.Track(AnalyticsEvents.LevelAbandoned, LevelParams(level));
         }
         lastLevelState = LevelState.Idle;
@@ -392,15 +447,6 @@ public class AnalyticsEventObserver : MonoBehaviour
         {
             ["placement"] = placement.ToString(),
             ["amount"]    = contextValue
-        });
-    }
-
-    private void HandleDailyRewardClaimed(int streakDay, RewardBundle bundle)
-    {
-        AnalyticsService.Track(AnalyticsEvents.DailyRewardClaimed, new Dictionary<string, object>
-        {
-            ["streak_day"] = streakDay,
-            ["coins"]      = bundle != null ? bundle.CoinCount : 0
         });
     }
 

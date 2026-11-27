@@ -8,12 +8,22 @@ using UnityEngine;
 /// Soft/Hard Pity persisted in <see cref="ProfileData"/>, falling back to <see cref="rewardTable"/>
 /// converted into an in-memory <see cref="LootPackDefinition"/> if no ScriptableObject is assigned.
 /// </summary>
-public class BlindBoxService : MonoBehaviour
+public class BlindBoxService : MonoBehaviour, IPersistentManagedService
 {
     public static BlindBoxService Instance { get; private set; }
 
     /// <summary>Fired after the daily mystery box claim state commits to ProfileData.</summary>
     public static event Action OnDailyBoxStateChanged;
+
+    public bool IsInitialized { get; private set; }
+    private bool isInitializing;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        Instance = null;
+        OnDailyBoxStateChanged = null;
+    }
 
     [Header("Loot Pack ScriptableObject (Shared with Shop Pack Logic)")]
     [Tooltip("ScriptableObject defining drop rates (sum = 100%) and per-item Soft/Hard Pity rules.")]
@@ -61,21 +71,51 @@ public class BlindBoxService : MonoBehaviour
 
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
+        if (Instance != null && !ReferenceEquals(Instance, this))
         {
-            Destroy(this);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
             return;
         }
 
-        Instance = this;
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
+
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
+        IsInitialized = true;
+        isInitializing = false;
+    }
+
+    private void OnEnable()
+    {
+        if (!IsInitialized)
+            return;
+    }
+
+    private void OnDisable()
+    {
     }
 
     private void OnDestroy()
     {
-        if (Instance == this)
-            Instance = null;
-
-        if (runtimeFallbackPack != null)
+        if (IsInitialized && runtimeFallbackPack != null)
         {
             if (Application.isPlaying)
                 Destroy(runtimeFallbackPack);
@@ -83,6 +123,9 @@ public class BlindBoxService : MonoBehaviour
                 DestroyImmediate(runtimeFallbackPack);
             runtimeFallbackPack = null;
         }
+
+        if (ReferenceEquals(Instance, this))
+            Instance = null;
     }
 
     /// <summary>Resets the box so the next completion can open a fresh one.</summary>

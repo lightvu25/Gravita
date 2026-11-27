@@ -13,8 +13,10 @@ using UnityEngine;
 /// A placement is only reported as Completed when the SDK's earned-reward
 /// callback fires — reward fulfillment itself stays in AdRewardService.
 /// </summary>
-public class GoogleMobileAdsRewardedService : MonoBehaviour, IRewardedAdService
+public class GoogleMobileAdsRewardedService : MonoBehaviour, IRewardedAdService, IPersistentManagedService
 {
+    public static GoogleMobileAdsRewardedService Instance { get; private set; }
+
     [Header("Ad Unit IDs")]
     [Tooltip("Android rewarded ad unit — Google's public test unit by default.")]
     [SerializeField] private string androidAdUnitId = "ca-app-pub-3940256099942544/5224354917";
@@ -34,23 +36,84 @@ public class GoogleMobileAdsRewardedService : MonoBehaviour, IRewardedAdService
         androidAdUnitId;
 #endif
 
+    public bool IsInitialized { get; private set; }
+    public bool IsSubscribed => isSubscribed;
+    public int LoadAdCallCount { get; private set; }
+
     private RewardedAd rewardedAd;
+    private bool isInitializing;
+    private bool isSubscribed;
     private bool loading;
     private bool showing;
     private bool rewardEarned;
     private Action<RewardedAdResult> pendingCallback;
     private RewardedAdPlacement pendingPlacement;
+    private Coroutine retryCoroutine;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        Instance = null;
+    }
+
+    private void Awake()
+    {
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
+        if (Instance != null && !ReferenceEquals(Instance, this))
+        {
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
+            return;
+        }
+
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
+
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
+        IsInitialized = true;
+        isInitializing = false;
+
+        if (isActiveAndEnabled)
+        {
+            AttachRuntimeListeners();
+            EnsureAdPreloadedIfEligible();
+        }
+    }
 
     private void OnEnable()
     {
-        GoogleMobileAdsController.OnInitialized += HandleSdkInitialized;
-        if (GoogleMobileAdsController.IsInitialized)
-            LoadAd();
+        if (!IsInitialized)
+            return;
+
+        AttachRuntimeListeners();
+        EnsureAdPreloadedIfEligible();
     }
 
     private void OnDisable()
     {
-        GoogleMobileAdsController.OnInitialized -= HandleSdkInitialized;
+        DetachRuntimeListeners();
+
+        if (retryCoroutine != null)
+        {
+            StopCoroutine(retryCoroutine);
+            retryCoroutine = null;
+        }
 
         // Never leave AdRewardService's request tracking or a caller's button
         // hanging when the component is disabled mid-ad or the scene unloads.
@@ -58,9 +121,44 @@ public class GoogleMobileAdsRewardedService : MonoBehaviour, IRewardedAdService
             Resolve(RewardedAdResult.Skipped(pendingPlacement));
     }
 
-    private void OnDestroy() => CleanupAd();
+    private void OnDestroy()
+    {
+        DetachRuntimeListeners();
 
-    private void HandleSdkInitialized() => LoadAd();
+        if (IsInitialized)
+            CleanupAd();
+
+        if (ReferenceEquals(Instance, this))
+            Instance = null;
+    }
+
+    private void AttachRuntimeListeners()
+    {
+        if (isSubscribed)
+            return;
+
+        GoogleMobileAdsController.OnInitialized += HandleSdkInitialized;
+        isSubscribed = true;
+    }
+
+    private void DetachRuntimeListeners()
+    {
+        if (!isSubscribed)
+            return;
+
+        GoogleMobileAdsController.OnInitialized -= HandleSdkInitialized;
+        isSubscribed = false;
+    }
+
+    private void EnsureAdPreloadedIfEligible()
+    {
+        if (!IsInitialized || !isActiveAndEnabled)
+            return;
+
+        LoadAd();
+    }
+
+    private void HandleSdkInitialized() => EnsureAdPreloadedIfEligible();
 
     public bool IsAdAvailable(RewardedAdPlacement placement)
     {
@@ -93,7 +191,11 @@ public class GoogleMobileAdsRewardedService : MonoBehaviour, IRewardedAdService
 
     private void LoadAd()
     {
-        if (rewardedAd != null || loading || !GoogleMobileAdsController.IsInitialized)
+        if (!IsInitialized || !isActiveAndEnabled || rewardedAd != null || loading || !GoogleMobileAdsController.IsInitialized)
+            return;
+
+        LoadAdCallCount++;
+        if (!Application.isPlaying)
             return;
 
         loading = true;
@@ -108,7 +210,7 @@ public class GoogleMobileAdsRewardedService : MonoBehaviour, IRewardedAdService
             {
                 Debug.LogWarning($"[GoogleMobileAdsRewardedService] Load failed — " +
                     $"code={error?.GetCode()} msg={error?.GetMessage()}");
-                if (isActiveAndEnabled) StartCoroutine(RetryRoutine());
+                if (isActiveAndEnabled) retryCoroutine = StartCoroutine(RetryRoutine());
                 return;
             }
 
@@ -121,6 +223,7 @@ public class GoogleMobileAdsRewardedService : MonoBehaviour, IRewardedAdService
     private IEnumerator RetryRoutine()
     {
         yield return new WaitForSecondsRealtime(loadRetryDelay);
+        retryCoroutine = null;
         LoadAd();
     }
 

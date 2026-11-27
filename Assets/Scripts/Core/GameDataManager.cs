@@ -1,73 +1,52 @@
-using System.Collections.Generic;
+using System;
 using UnityEngine;
 
+[Obsolete("Deprecated inert stub retained for OldMain.unity GUID compatibility (DECISION-07=B). Use SaveManager directly.")]
 public class GameDataManager : MonoBehaviour
 {
     public static GameDataManager Instance { get; private set; }
 
-    private static ProfileData Profile => GameSession.Instance?.currentProfile;
-
-    private readonly HashSet<string> persistenceKeys = new HashSet<string>();
-
-    private void Awake()
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
     {
-        if (Instance != null && Instance != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
-
-        Instance = this;
-        DontDestroyOnLoad(gameObject);
-    }
-
-    private void OnDestroy()
-    {
-        if (Instance == this)
-            Instance = null;
-    }
-
-    private void Start()
-    {
-        if (Profile != null && Profile.persistenceKeys != null)
-        {
-            foreach (var key in Profile.persistenceKeys)
-                persistenceKeys.Add(key);
-        }
+        Instance = null;
     }
 
     public void AddPersistenceKey(string key)
     {
-        if (string.IsNullOrEmpty(key) || persistenceKeys.Contains(key)) return;
+        if (string.IsNullOrEmpty(key)) return;
 
-        persistenceKeys.Add(key);
+        ProfileData profile = SaveManager.loadProfile();
+        if (profile == null) return;
 
-        if (Profile != null)
+        profile.Sanitize();
+        if (!profile.persistenceKeys.Contains(key))
         {
-            if (!Profile.persistenceKeys.Contains(key))
-                Profile.persistenceKeys.Add(key);
-
-            SaveManager.saveProfile(Profile);
+            profile.persistenceKeys.Add(key);
+            SaveManager.saveProfile(profile);
         }
     }
 
     public bool HasPersistenceKey(string key)
     {
         if (string.IsNullOrEmpty(key)) return false;
-        return persistenceKeys.Contains(key);
-    }
 
-    // ------------------------------------------------------------------ //
-    //  Level Attempt Tracking                                              //
-    // ------------------------------------------------------------------ //
+        ProfileData profile = SaveManager.loadProfile();
+        return profile != null && profile.persistenceKeys != null && profile.persistenceKeys.Contains(key);
+    }
 
     public void IncrementLevelAttempt(int levelIndex)
     {
-        if (Profile == null) return;
-        Profile.IncrementLevelAttempt(levelIndex);
-        SaveManager.saveProfile(Profile);
+        ProfileData profile = SaveManager.loadProfile();
+        if (profile == null) return;
+
+        profile.IncrementLevelAttempt(levelIndex);
+        SaveManager.saveProfile(profile);
     }
 
-    public int GetLevelAttemptCount(int levelIndex) =>
-        Profile != null ? Profile.GetLevelAttempts(levelIndex) : 0;
+    public int GetLevelAttemptCount(int levelIndex)
+    {
+        ProfileData profile = SaveManager.loadProfile();
+        return profile != null ? profile.GetLevelAttempts(levelIndex) : 0;
+    }
 }

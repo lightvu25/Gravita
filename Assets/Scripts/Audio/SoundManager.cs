@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Audio;
 
-public class SoundManager : MonoBehaviour
+public class SoundManager : MonoBehaviour, IPersistentManagedService
 {
     private const int SOUND_VOLUME_MAX = 10;
     private const float MIN_PITCH = 0.5f;
@@ -13,9 +13,15 @@ public class SoundManager : MonoBehaviour
     public static SoundManager Instance { get; private set; }
     public static Func<float> UnscaledTimeProvider = () => Time.unscaledTime;
 
+    public bool IsInitialized { get; private set; }
+    private bool isInitializing;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStaticHooks()
+    public static void ResetStaticState()
     {
+        Instance = null;
+        soundVolume = 6;
+        previousSoundVolume = 6;
         UnscaledTimeProvider = () => Time.unscaledTime;
     }
 
@@ -54,33 +60,69 @@ public class SoundManager : MonoBehaviour
 
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
+        if (Instance != null && !ReferenceEquals(Instance, this))
         {
             Instance.AdoptMissingReferencesFrom(this);
-            if (GetComponent<MusicManager>() != null)
-                Destroy(gameObject);
-            else
-                Destroy(this);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(
+                this,
+                destroyGameObjectWhenStandalone: GetComponent<MusicManager>() != null);
             return;
         }
 
-        Instance = this;
-        if (Application.isPlaying)
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
             DontDestroyOnLoad(gameObject);
 
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
         soundVolume = Mathf.Clamp(PlayerPrefs.GetInt(PREF_KEY, 6), 0, SOUND_VOLUME_MAX);
         int defaultPrev = soundVolume > 0 ? soundVolume : 6;
         previousSoundVolume = Mathf.Clamp(PlayerPrefs.GetInt(PREV_PREF_KEY, defaultPrev), 1, SOUND_VOLUME_MAX);
 
         ResetPlaybackTracking();
         InitializePool();
+        IsInitialized = true;
+        isInitializing = false;
+        ApplyMixerVolume();
+    }
+
+    private void OnEnable()
+    {
+        if (!IsInitialized)
+            return;
+
+        ApplyMixerVolume();
+    }
+
+    private void OnDisable()
+    {
     }
 
     private void OnDestroy()
     {
-        busyUntilDspBySource.Clear();
-        lastPlayedTimeByClip.Clear();
-        if (Instance == this)
+        if (IsInitialized)
+        {
+            busyUntilDspBySource.Clear();
+            lastPlayedTimeByClip.Clear();
+        }
+
+        if (ReferenceEquals(Instance, this))
             Instance = null;
     }
 
@@ -117,6 +159,9 @@ public class SoundManager : MonoBehaviour
 
     private void Start()
     {
+        if (!IsInitialized)
+            return;
+
         ApplyMixerVolume();
     }
 

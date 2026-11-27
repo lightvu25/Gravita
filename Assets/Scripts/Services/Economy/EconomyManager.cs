@@ -19,9 +19,18 @@ public enum EconomyCurrencyType
 /// Strictly guarantees non-negative balances and participates in unified atomic
 /// transactions owned by <see cref="RewardService"/>.
 /// </summary>
-public class EconomyManager : MonoBehaviour
+public class EconomyManager : MonoBehaviour, IPersistentManagedService
 {
     public static EconomyManager Instance { get; private set; }
+    public bool IsInitialized { get; private set; }
+    private bool isInitializing;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        Instance = null;
+        OnCurrencyLedgerEvent = null;
+    }
 
     [Header("Optional Balance Config Reference")]
     [SerializeField] private EconomyBalanceConfig balanceConfig;
@@ -49,17 +58,50 @@ public class EconomyManager : MonoBehaviour
 
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
+        if (Instance != null && !ReferenceEquals(Instance, this))
         {
-            Destroy(this);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
             return;
         }
 
-        Instance = this;
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
+
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
         if (balanceConfig != null)
             EconomyBalanceConfig.SetActiveConfig(balanceConfig);
 
         LoadFromProfile();
+        IsInitialized = true;
+        isInitializing = false;
+    }
+
+    private void OnEnable()
+    {
+        if (!IsInitialized)
+            return;
+    }
+
+    private void OnDisable()
+    {
     }
 
     /// <summary>
@@ -86,7 +128,7 @@ public class EconomyManager : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (Instance == this)
+        if (ReferenceEquals(Instance, this))
             Instance = null;
     }
 
@@ -277,7 +319,7 @@ public class EconomyManager : MonoBehaviour
 
     public void LoadFromProfile()
     {
-        ProfileData profile = GameSession.Instance?.currentProfile ?? SaveManager.loadProfile();
+        ProfileData profile = SaveManager.loadProfile();
         if (profile != null)
         {
             coins = Math.Max(0, profile.coins);

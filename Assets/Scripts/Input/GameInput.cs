@@ -11,9 +11,11 @@ using UnityEngine.InputSystem;
 /// Held-direction input is available via <see cref="MovementInput"/>.
 /// </summary>
 [DefaultExecutionOrder(-100)]
-public partial class GameInput : MonoBehaviour
+public partial class GameInput : MonoBehaviour, IPersistentManagedService
 {
     public static GameInput Instance { get; private set; }
+    public bool IsInitialized { get; private set; }
+    public bool IsSubscribed => isSubscribed;
 
     public event EventHandler OnMenuButtonPressed;
     public event Action OnInteractPressed;
@@ -36,12 +38,16 @@ public partial class GameInput : MonoBehaviour
 
     private InputActions inputActions;
     private InputConfig.ControlScheme lastScheme;
+    private bool isInitializing;
+    private bool isSubscribed;
+    private bool inputsExplicitlyDisabled;
 
     private static readonly Dictionary<KeyCode, Key> KeyLookupCache = new Dictionary<KeyCode, Key>(16);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetKeyCache()
+    public static void ResetStaticState()
     {
+        Instance = null;
         KeyLookupCache.Clear();
     }
 
@@ -54,28 +60,102 @@ public partial class GameInput : MonoBehaviour
 
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
+        if (Instance != null && !ReferenceEquals(Instance, this))
         {
-            Destroy(this);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
             return;
         }
 
-        Instance = this;
-        DontDestroyOnLoad(gameObject);
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
 
-        inputActions = new InputActions();
-        inputActions.Enable();
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
+        if (inputActions == null)
+            inputActions = new InputActions();
+
+        if (inputConfig != null)
+        {
+            lastScheme = inputConfig.ActiveScheme;
+            ApplyBindings();
+        }
+
+        IsInitialized = true;
+        isInitializing = false;
+
+        if (isActiveAndEnabled)
+            AttachRuntimeListeners();
+    }
+
+    private void OnEnable()
+    {
+        if (!IsInitialized)
+            return;
+
+        AttachRuntimeListeners();
+    }
+
+    private void OnDisable()
+    {
+        DetachRuntimeListeners();
+        ClearMobileInput();
+    }
+
+    private void AttachRuntimeListeners()
+    {
+        if (isSubscribed || inputActions == null)
+            return;
 
         inputActions.Player.Menu.performed += Menu_performed;
-
-        inputActions.Player.PlayerLeft.performed  += Left_performed;
+        inputActions.Player.PlayerLeft.performed += Left_performed;
         inputActions.Player.PlayerRight.performed += Right_performed;
-        inputActions.Player.PlayerUp.performed    += Up_performed;
-        inputActions.Player.PlayerDown.performed  += Down_performed;
+        inputActions.Player.PlayerUp.performed += Up_performed;
+        inputActions.Player.PlayerDown.performed += Down_performed;
+        isSubscribed = true;
+
+        if (!inputsExplicitlyDisabled)
+            inputActions.Enable();
+    }
+
+    private void DetachRuntimeListeners()
+    {
+        if (!isSubscribed)
+            return;
+
+        isSubscribed = false;
+        if (inputActions != null)
+        {
+            inputActions.Player.Menu.performed -= Menu_performed;
+            inputActions.Player.PlayerLeft.performed -= Left_performed;
+            inputActions.Player.PlayerRight.performed -= Right_performed;
+            inputActions.Player.PlayerUp.performed -= Up_performed;
+            inputActions.Player.PlayerDown.performed -= Down_performed;
+            inputActions.Disable();
+        }
     }
 
     private void Start()
     {
+        if (!IsInitialized)
+            return;
+
         if (inputConfig != null)
         {
             lastScheme = inputConfig.ActiveScheme;
@@ -134,25 +214,26 @@ public partial class GameInput : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (inputActions != null)
+        DetachRuntimeListeners();
+
+        if (IsInitialized && inputActions != null)
         {
-            inputActions.Player.Menu.performed -= Menu_performed;
-            inputActions.Player.PlayerLeft.performed  -= Left_performed;
-            inputActions.Player.PlayerRight.performed -= Right_performed;
-            inputActions.Player.PlayerUp.performed    -= Up_performed;
-            inputActions.Player.PlayerDown.performed  -= Down_performed;
             inputActions.Disable();
+            inputActions = null;
         }
 
-        if (Instance == this)
+        if (ReferenceEquals(Instance, this))
             Instance = null;
     }
 
     public void SetInputsEnabled(bool isEnabled)
     {
+        inputsExplicitlyDisabled = !isEnabled;
+
         if (isEnabled)
         {
-            inputActions?.Enable();
+            if (IsInitialized && isActiveAndEnabled)
+                inputActions?.Enable();
             this.enabled = true;
         }
         else

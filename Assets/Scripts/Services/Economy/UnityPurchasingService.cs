@@ -122,7 +122,9 @@ public class UnityPurchasingService : MonoBehaviour, IIAPService
         var list = new List<ProductDefinition>();
         var addedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        ShopDatabase db = ShopManager.Instance != null ? ShopManager.Instance.Database : null;
+        ShopDatabase db = (IAPManager.Instance != null && IAPManager.Instance.Catalog != null)
+            ? IAPManager.Instance.Catalog
+            : (ShopManager.Instance != null ? ShopManager.Instance.Database : null);
         if (db?.Items != null)
         {
             for (int i = 0; i < db.Items.Count; i++)

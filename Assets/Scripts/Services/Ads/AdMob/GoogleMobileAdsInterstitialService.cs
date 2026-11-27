@@ -11,9 +11,13 @@ using UnityEngine;
 ///   - Counts completed levels via <see cref="AdPolicyCoordinator.RecordCompletedLevelForInterstitialCadence"/>
 ///     and presents on Result Screen exit transitions every 2–3 completed levels (unless suppressed by a Result Rewarded Ad).
 /// </summary>
-public class GoogleMobileAdsInterstitialService : MonoBehaviour, IInterstitialAdService
+public class GoogleMobileAdsInterstitialService : MonoBehaviour, IInterstitialAdService, IPersistentManagedService
 {
     public static GoogleMobileAdsInterstitialService Instance { get; private set; }
+
+    public bool IsInitialized { get; private set; }
+    public bool IsSubscribed => isSubscribed;
+    public int LoadAdCallCount { get; private set; }
 
     [Header("Ad Unit IDs")]
     [Tooltip("Android interstitial ad unit — Google's public test unit by default.")]
@@ -42,73 +46,117 @@ public class GoogleMobileAdsInterstitialService : MonoBehaviour, IInterstitialAd
 #endif
 
     private InterstitialAd interstitialAd;
+    private bool isInitializing;
+    private bool isSubscribed;
     private bool loading;
     private bool showing;
     private float lastShowTime = float.NegativeInfinity;
     private Action<bool> pendingCallback;
-    private LevelFlowController flowController;
-    private bool flowSubscribed;
+    private Coroutine retryCoroutine;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        Instance = null;
+    }
 
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
+        if (Instance != null && !ReferenceEquals(Instance, this))
         {
-            Destroy(this);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
             return;
         }
 
-        Instance = this;
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
+
+        InitializeService();
     }
 
-    private void Start()
+    public void RegisterSingletonInstance()
     {
-        SubscribeFlowController();
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
+        IsInitialized = true;
+        isInitializing = false;
+
+        if (isActiveAndEnabled)
+        {
+            AttachRuntimeListeners();
+            EnsureAdPreloadedIfEligible();
+        }
     }
 
     private void OnEnable()
     {
-        GoogleMobileAdsController.OnInitialized += HandleSdkInitialized;
-        if (GoogleMobileAdsController.IsInitialized && !AdPolicyCoordinator.IsRemoveAdsActive())
-            LoadAd();
+        if (!IsInitialized)
+            return;
 
-        SubscribeFlowController();
+        AttachRuntimeListeners();
+        EnsureAdPreloadedIfEligible();
     }
 
     private void OnDisable()
     {
-        GoogleMobileAdsController.OnInitialized -= HandleSdkInitialized;
-        UnsubscribeFlowController();
+        DetachRuntimeListeners();
+
+        if (retryCoroutine != null)
+        {
+            StopCoroutine(retryCoroutine);
+            retryCoroutine = null;
+        }
 
         if (pendingCallback != null)
             Resolve(false);
     }
 
-    private void SubscribeFlowController()
+    private void AttachRuntimeListeners()
     {
-        if (flowController == null)
-            flowController = LevelFlowController.ResolveInstance();
+        if (isSubscribed)
+            return;
 
-        if (flowController != null && !flowSubscribed)
-        {
-            flowSubscribed = true;
-            flowController.OnReturnToMapRequested += HandleReturnToMap;
-            flowController.OnLevelCompleted += HandleLevelCompleted;
-            flowController.OnLevelFailed += HandleLevelFailed;
-        }
+        GoogleMobileAdsController.OnInitialized += HandleSdkInitialized;
+        LevelEvents.OnReturnToMapRequested      += HandleReturnToMap;
+        LevelEvents.OnLevelCompleted            += HandleLevelCompleted;
+        LevelEvents.OnLevelFailed               += HandleLevelFailed;
+        isSubscribed = true;
     }
 
-    private void UnsubscribeFlowController()
+    private void DetachRuntimeListeners()
     {
-        if (flowController != null && flowSubscribed)
-        {
-            flowSubscribed = false;
-            flowController.OnReturnToMapRequested -= HandleReturnToMap;
-            flowController.OnLevelCompleted -= HandleLevelCompleted;
-            flowController.OnLevelFailed -= HandleLevelFailed;
-        }
+        if (!isSubscribed)
+            return;
+
+        GoogleMobileAdsController.OnInitialized -= HandleSdkInitialized;
+        LevelEvents.OnReturnToMapRequested      -= HandleReturnToMap;
+        LevelEvents.OnLevelCompleted            -= HandleLevelCompleted;
+        LevelEvents.OnLevelFailed               -= HandleLevelFailed;
+        isSubscribed = false;
     }
 
-    private void HandleLevelCompleted()
+    private void EnsureAdPreloadedIfEligible()
+    {
+        if (!IsInitialized || !isActiveAndEnabled)
+            return;
+
+        if (!AdPolicyCoordinator.IsRemoveAdsActive())
+            LoadAd();
+    }
+
+    private void HandleLevelCompleted(LevelFlowController unusedFlow)
     {
         if (!showAfterRandomLevelCount || AdPolicyCoordinator.IsRemoveAdsActive())
             return;
@@ -118,7 +166,7 @@ public class GoogleMobileAdsInterstitialService : MonoBehaviour, IInterstitialAd
         AdPolicyCoordinator.RecordCompletedLevelForInterstitialCadence();
     }
 
-    private void HandleLevelFailed(string reason)
+    private void HandleLevelFailed(LevelFlowController unusedFlow, string reason)
     {
         if (!showAfterRandomLevelCount || AdPolicyCoordinator.IsRemoveAdsActive())
             return;
@@ -128,18 +176,18 @@ public class GoogleMobileAdsInterstitialService : MonoBehaviour, IInterstitialAd
 
     private void OnDestroy()
     {
-        if (Instance == this)
+        DetachRuntimeListeners();
+
+        if (IsInitialized)
+            CleanupAd();
+
+        if (ReferenceEquals(Instance, this))
             Instance = null;
-        CleanupAd();
     }
 
-    private void HandleSdkInitialized()
-    {
-        if (!AdPolicyCoordinator.IsRemoveAdsActive())
-            LoadAd();
-    }
+    private void HandleSdkInitialized() => EnsureAdPreloadedIfEligible();
 
-    private void HandleReturnToMap()
+    private void HandleReturnToMap(LevelFlowController unusedFlow)
     {
         if (showOnReturnToMap && EconomyBalanceConfig.Active.EnableLegacyExtraRewardSystems && !AdPolicyCoordinator.IsRemoveAdsActive())
         {
@@ -208,7 +256,11 @@ public class GoogleMobileAdsInterstitialService : MonoBehaviour, IInterstitialAd
 
     private void LoadAd()
     {
-        if (AdPolicyCoordinator.IsRemoveAdsActive() || interstitialAd != null || loading || !GoogleMobileAdsController.IsInitialized)
+        if (!IsInitialized || !isActiveAndEnabled || AdPolicyCoordinator.IsRemoveAdsActive() || interstitialAd != null || loading || !GoogleMobileAdsController.IsInitialized)
+            return;
+
+        LoadAdCallCount++;
+        if (!Application.isPlaying)
             return;
 
         loading = true;
@@ -226,7 +278,7 @@ public class GoogleMobileAdsInterstitialService : MonoBehaviour, IInterstitialAd
             if (error != null || ad == null)
             {
                 Debug.LogWarning($"[GoogleMobileAdsInterstitialService] Load failed — code={error?.GetCode()} msg={error?.GetMessage()}");
-                if (isActiveAndEnabled) StartCoroutine(RetryRoutine());
+                if (isActiveAndEnabled) retryCoroutine = StartCoroutine(RetryRoutine());
                 return;
             }
 
@@ -239,6 +291,7 @@ public class GoogleMobileAdsInterstitialService : MonoBehaviour, IInterstitialAd
     private IEnumerator RetryRoutine()
     {
         yield return new WaitForSecondsRealtime(loadRetryDelay);
+        retryCoroutine = null;
         LoadAd();
     }
 

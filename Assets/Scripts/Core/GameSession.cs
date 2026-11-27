@@ -1,5 +1,7 @@
+using System;
 using UnityEngine;
 
+[Obsolete("Deprecated inert stub retained for OldMain.unity GUID compatibility (DECISION-07=B). Use SaveManager and GameplaySessionContext instead.")]
 public class GameSession : MonoBehaviour
 {
     public static GameSession Instance { get; private set; }
@@ -8,32 +10,9 @@ public class GameSession : MonoBehaviour
 
     [HideInInspector] public LevelData pendingLevel;
 
-    private void Awake()
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
     {
-        if (Instance != null && Instance != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
-
-        Instance = this;
-        if (Application.isPlaying)
-        {
-            DontDestroyOnLoad(gameObject);
-        }
-
-        Initialize();
-    }
-
-    private void OnDestroy()
-    {
-        if (Instance == this)
-            Instance = null;
-    }
-
-    private void Initialize()
-    {
-        currentProfile = SaveManager.loadProfile();
-        MissionService.EnsureSessionInitialized();
+        Instance = null;
     }
 }

@@ -7,11 +7,20 @@ using UnityEngine;
 /// Power Skill charge caps (Breaker=12, Freeze=12, Teleport=8), one-time tutorial grants,
 /// and the 4-slot pre-level loadout system (locked during active gameplay per GDD §5.5).
 /// </summary>
-public class ProgressionManager : MonoBehaviour
+public class ProgressionManager : MonoBehaviour, IPersistentManagedService
 {
     public const int MaxLoadoutSlotCount = 4;
 
     public static ProgressionManager Instance { get; private set; }
+    public bool IsInitialized { get; private set; }
+    private bool isInitializing;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        Instance = null;
+        OnSkillInventoryChanged = null;
+    }
 
     [Header("Campaign Database")]
     [Tooltip("Data-driven definition of campaign worlds, levels, and EXP curve.")]
@@ -117,24 +126,61 @@ public class ProgressionManager : MonoBehaviour
 
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
+        if (Instance != null && !ReferenceEquals(Instance, this))
         {
-            Destroy(this);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
             return;
         }
 
-        Instance = this;
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
+
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
         SyncProfileLevelWithExp();
+        IsInitialized = true;
+        isInitializing = false;
+        OnProgressionChanged?.Invoke();
+    }
+
+    private void OnEnable()
+    {
+        if (!IsInitialized)
+            return;
     }
 
     private void Start()
     {
+        if (!IsInitialized)
+            return;
+
         OnProgressionChanged?.Invoke();
+    }
+
+    private void OnDisable()
+    {
     }
 
     private void OnDestroy()
     {
-        if (Instance == this)
+        if (ReferenceEquals(Instance, this))
             Instance = null;
     }
 
@@ -200,8 +246,6 @@ public class ProgressionManager : MonoBehaviour
 
         profile.playerExp = Mathf.Max(0, profile.playerExp + amount);
 
-        if (GameSession.Instance != null)
-            GameSession.Instance.currentProfile = profile;
         fallbackProfile = profile;
 
         EvaluatePlayerExpState(out int newLevel, out int curExp, out int reqExp, out _);
@@ -480,8 +524,6 @@ public class ProgressionManager : MonoBehaviour
             profile.powerUpCounts.Add(nextCount);
         }
 
-        if (GameSession.Instance != null)
-            GameSession.Instance.currentProfile = profile;
         fallbackProfile = profile;
 
         SaveManager.saveProfile(profile);
@@ -774,15 +816,6 @@ public class ProgressionManager : MonoBehaviour
             ConsumeProfileShards(activeProfile, powerUpId, shardsConsumed);
         }
 
-        if (GameSession.Instance != null
-            && GameSession.Instance.currentProfile != null
-            && !ReferenceEquals(GameSession.Instance.currentProfile, mutatedProfile)
-            && !ReferenceEquals(GameSession.Instance.currentProfile, activeProfile))
-        {
-            GameSession.Instance.currentProfile.SetPowerUpLevel(powerUpId, nextLevel);
-            ConsumeProfileShards(GameSession.Instance.currentProfile, powerUpId, shardsConsumed);
-        }
-
         if (shardsConsumed > 0)
         {
             int remaining = GetPowerUpCount(powerUpId);
@@ -920,8 +953,6 @@ public class ProgressionManager : MonoBehaviour
     {
         ProfileData loaded = SaveManager.ReloadProfileFromDisk();
         fallbackProfile = loaded;
-        if (GameSession.Instance != null)
-            GameSession.Instance.currentProfile = loaded;
 
         SyncProfileLevelWithExp();
         OnProgressionChanged?.Invoke();

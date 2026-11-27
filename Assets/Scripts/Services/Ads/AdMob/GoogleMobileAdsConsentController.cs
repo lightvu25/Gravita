@@ -9,8 +9,13 @@ namespace GoogleMobileAds.Samples
     /// <summary>
     /// Helper class that implements consent using the Google User Messaging Platform (UMP) SDK.
     /// </summary>
-    public class GoogleMobileAdsConsentController : MonoBehaviour
+    public class GoogleMobileAdsConsentController : MonoBehaviour, IPersistentManagedService
     {
+        public static GoogleMobileAdsConsentController Instance { get; private set; }
+
+        public bool IsInitialized { get; private set; }
+        private bool isInitializing;
+
         /// <summary>
         /// If true, it is safe to call MobileAds.Initialize() and load Ads.
         /// </summary>
@@ -25,8 +30,70 @@ namespace GoogleMobileAds.Samples
         [SerializeField, Tooltip("Error message for the error popup,")]
         private Text _errorText;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStaticState()
+        {
+            Instance = null;
+        }
+
+        private void Awake()
+        {
+            if (PersistentRoot.HasPersistentRootAncestor(this))
+                return;
+
+            if (Instance != null && !ReferenceEquals(Instance, this))
+            {
+                PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
+                return;
+            }
+
+            RegisterSingletonInstance();
+            if (Application.isPlaying && transform.parent == null)
+                DontDestroyOnLoad(gameObject);
+
+            InitializeService();
+        }
+
+        public void RegisterSingletonInstance()
+        {
+            if (Instance == null || ReferenceEquals(Instance, this))
+                Instance = this;
+        }
+
+        public void InitializeService()
+        {
+            if (IsInitialized || isInitializing)
+                return;
+
+            isInitializing = true;
+            if (_errorPopup != null)
+                _errorPopup.SetActive(false);
+
+            IsInitialized = true;
+            isInitializing = false;
+        }
+
+        private void OnEnable()
+        {
+            if (!IsInitialized)
+                return;
+        }
+
+        private void OnDisable()
+        {
+        }
+
+        private void OnDestroy()
+        {
+            if (ReferenceEquals(Instance, this))
+                Instance = null;
+        }
+
         private void Start()
         {
+            if (!IsInitialized)
+                return;
+
             // Disable the error popup,
             if (_errorPopup != null)
             {

@@ -73,8 +73,6 @@ public static class SaveManager
         hasPendingDeferredSave = false;
         DiskSaveWriteCountForTesting = 0;
         UnbindSlideFlushPlayer();
-        if (GameSession.Instance != null)
-            GameSession.Instance.currentProfile = null;
     }
 
     public static void saveProfile(ProfileData data)
@@ -109,8 +107,6 @@ public static class SaveManager
 
         data.Sanitize();
         cachedProfile = data;
-        if (GameSession.Instance != null)
-            GameSession.Instance.currentProfile = data;
 
         pendingDeferredProfile = data;
         hasPendingDeferredSave = true;
@@ -255,8 +251,6 @@ public static class SaveManager
             UnbindSlideFlushPlayer();
 
             cachedProfile = data;
-            if (GameSession.Instance != null)
-                GameSession.Instance.currentProfile = data;
 
             if (!suppressOnProfileSaved && string.IsNullOrEmpty(CustomSaveDirectoryForTesting))
             {
@@ -303,18 +297,9 @@ public static class SaveManager
     /// </summary>
     public static ProfileData loadProfile()
     {
-        if (GameSession.Instance != null && GameSession.Instance.currentProfile != null)
-        {
-            cachedProfile = GameSession.Instance.currentProfile;
-            cachedProfile.MigrateIfNeeded();
-            return cachedProfile;
-        }
-
         if (cachedProfile != null)
         {
             cachedProfile.MigrateIfNeeded();
-            if (GameSession.Instance != null)
-                GameSession.Instance.currentProfile = cachedProfile;
             return cachedProfile;
         }
 
@@ -369,8 +354,6 @@ public static class SaveManager
         profile.MigrateIfNeeded();
 
         cachedProfile = profile;
-        if (GameSession.Instance != null)
-            GameSession.Instance.currentProfile = profile;
 
         return profile;
     }

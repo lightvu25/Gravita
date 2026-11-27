@@ -10,11 +10,14 @@ using UnityEngine;
 ///   - Strictly forbids granting <see cref="RewardType.Gems"/> via <see cref="RewardTransaction.ForbidGemsInPayout"/>.
 ///   - Suppresses the post-Result Interstitial Ad whenever a Result Screen Rewarded Ad completes (GDD §8.4).
 /// </summary>
-public class AdRewardService : MonoBehaviour
+public class AdRewardService : MonoBehaviour, IPersistentManagedService
 {
     public static AdRewardService Instance { get; private set; }
 
     private IRewardedAdService adService;
+    private bool isInitializing;
+
+    public bool IsInitialized { get; private set; }
 
     /// <summary>Fired when a second-chance revive/retry is granted via ad (only when EnableMidGameplayRevive is true).</summary>
     public event Action OnSecondChanceGranted;
@@ -25,21 +28,61 @@ public class AdRewardService : MonoBehaviour
     private readonly HashSet<string> inFlightRequests = new HashSet<string>();
     private float lastRewardedClaimRealtime = float.NegativeInfinity;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        Instance = null;
+    }
+
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
+        if (Instance != null && !ReferenceEquals(Instance, this))
         {
-            Destroy(this);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
             return;
         }
 
-        Instance = this;
-        adService = GetComponent<IRewardedAdService>() ?? FindFirstAdService();
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
+
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
+        if (adService == null)
+            adService = GoogleMobileAdsRewardedService.Instance ?? GetComponent<IRewardedAdService>() ?? FindFirstAdService();
+        IsInitialized = true;
+        isInitializing = false;
+    }
+
+    private void OnEnable()
+    {
+        if (!IsInitialized)
+            return;
+    }
+
+    private void OnDisable()
+    {
     }
 
     private void OnDestroy()
     {
-        if (Instance == this)
+        if (ReferenceEquals(Instance, this))
             Instance = null;
     }
 

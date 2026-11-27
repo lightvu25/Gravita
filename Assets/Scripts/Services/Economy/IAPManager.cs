@@ -11,11 +11,15 @@ using UnityEngine;
 ///   - Safe cross-device <see cref="RestorePurchases"/> that restores permanent entitlements (Remove Ads, PlayerSkin)
 ///     without duplicating consumable Gems/Coins.
 /// </summary>
-public class IAPManager : MonoBehaviour
+public class IAPManager : MonoBehaviour, IPersistentManagedService
 {
     public static IAPManager Instance { get; private set; }
 
+    [Header("Catalog Reference (Breaks ShopManager Init Cycle)")]
+    [SerializeField] private ShopDatabase catalog;
+
     private IIAPService iapService;
+    private bool isInitializing;
 
     public event Action<string> OnPurchaseSucceeded;
     public event Action<string, string> OnPurchaseFailed;
@@ -30,6 +34,19 @@ public class IAPManager : MonoBehaviour
     private readonly HashSet<string> purchasedProducts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private bool noAdsPurchased;
 
+    public bool IsInitialized { get; private set; }
+    public ShopDatabase Catalog => catalog;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        Instance = null;
+        OnIapPurchaseInitiated = null;
+        OnIapPurchaseCompleted = null;
+        OnIapPurchaseFailedEvent = null;
+        OnIapRestoreCompleted = null;
+    }
+
     public bool NoAdsPurchased
     {
         get
@@ -41,27 +58,85 @@ public class IAPManager : MonoBehaviour
 
     public IReadOnlyCollection<string> PurchasedProductIDs => purchasedProducts;
 
+    public void BindCatalog(ShopDatabase shopCatalog)
+    {
+        catalog = shopCatalog;
+    }
+
+    public void BindCatalogIfNull(ShopDatabase shopCatalog)
+    {
+        if (catalog == null && shopCatalog != null)
+            catalog = shopCatalog;
+    }
+
+    public void ReloadFromProfile()
+    {
+        LoadFromProfile();
+    }
+
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
+        if (Instance != null && !ReferenceEquals(Instance, this))
         {
-            Destroy(this);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
             return;
         }
 
-        Instance = this;
-        iapService = ResolveOrCreateDefaultService();
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
+
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
         LoadFromProfile();
+
+        if (iapService == null)
+            iapService = ResolveOrCreateDefaultService();
+
+        IsInitialized = true;
+        isInitializing = false;
+
+        if (iapService != null && !iapService.IsInitialized)
+            iapService.Initialize(null);
+    }
+
+    private void OnEnable()
+    {
+        if (!IsInitialized)
+            return;
+    }
+
+    private void OnDisable()
+    {
     }
 
     private void OnDestroy()
     {
-        if (Instance == this)
+        if (ReferenceEquals(Instance, this))
             Instance = null;
     }
 
     public void SetIAPService(IIAPService service)
     {
+        if (Instance == null && !PersistentRoot.HasPersistentRootAncestor(this))
+            Instance = this;
+
         iapService = service;
     }
 
@@ -104,9 +179,26 @@ public class IAPManager : MonoBehaviour
         ExecutePurchaseInternal(item.RealMoneyProductId, item, onComplete);
     }
 
-    private static ShopManager ResolveShopManager()
+    public ShopItemDefinition FindCatalogItemByRealMoneyProductId(string productId)
     {
-        return ShopManager.Instance != null ? ShopManager.Instance : FindAnyObjectByType<ShopManager>();
+        if (string.IsNullOrEmpty(productId) || catalog?.Items == null)
+            return null;
+
+        for (int i = 0; i < catalog.Items.Count; i++)
+        {
+            ShopItemDefinition item = catalog.Items[i];
+            if (item == null || item.CostType != ShopCostType.RealMoney)
+                continue;
+
+            if (string.Equals(item.RealMoneyProductId, productId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(item.StoreProductIdAndroid, productId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(item.StoreProductIdIOS, productId, StringComparison.OrdinalIgnoreCase))
+            {
+                return item;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -114,11 +206,7 @@ public class IAPManager : MonoBehaviour
     /// </summary>
     public void Purchase(string productId, Action<bool> onComplete = null)
     {
-        ShopManager shopMgr = ResolveShopManager();
-        ShopItemDefinition matchedItem = shopMgr != null
-            ? shopMgr.FindByRealMoneyProductId(productId)
-            : null;
-
+        ShopItemDefinition matchedItem = FindCatalogItemByRealMoneyProductId(productId);
         ExecutePurchaseInternal(productId, matchedItem, onComplete);
     }
 
@@ -136,8 +224,13 @@ public class IAPManager : MonoBehaviour
                          IsRemoveAdsProductId(productId) ||
                          string.Equals(productId, "starter_pack", StringComparison.OrdinalIgnoreCase);
 
-        ShopManager shopMgr = ResolveShopManager();
-        if (isOneTime && (HasPurchased(productId) || (explicitItem != null && shopMgr != null && shopMgr.HasPurchasedOneTime(explicitItem.ItemId))))
+        ProfileData activeProfile = SaveManager.loadProfile();
+        bool ownedOneTimeShopItem = explicitItem != null
+            && !string.IsNullOrEmpty(explicitItem.ItemId)
+            && activeProfile?.purchasedShopItemIDs != null
+            && activeProfile.purchasedShopItemIDs.Contains(explicitItem.ItemId);
+
+        if (isOneTime && (HasPurchased(productId) || ownedOneTimeShopItem))
         {
             const string alreadyOwnedMsg = "One-time IAP product is already owned.";
             Debug.LogWarning($"[IAPManager] Blocked duplicate purchase of '{productId}': {alreadyOwnedMsg}");
@@ -210,9 +303,8 @@ public class IAPManager : MonoBehaviour
     /// </summary>
     public static bool ProcessVerifiedStoreOrderStatic(string productId, string transactionId, out bool wasAlreadyProcessed)
     {
-        ShopManager shopMgr = ResolveShopManager();
-        ShopItemDefinition matchedItem = shopMgr != null
-            ? shopMgr.FindByRealMoneyProductId(productId)
+        ShopItemDefinition matchedItem = Instance != null
+            ? Instance.FindCatalogItemByRealMoneyProductId(productId)
             : null;
 
         if (Instance != null)
@@ -255,12 +347,8 @@ public class IAPManager : MonoBehaviour
             return true;
         }
 
-        if (matchedItem == null)
-        {
-            ShopManager shopMgr = ResolveShopManager();
-            if (shopMgr != null)
-                matchedItem = shopMgr.FindByRealMoneyProductId(productId);
-        }
+        if (matchedItem == null && Instance != null)
+            matchedItem = Instance.FindCatalogItemByRealMoneyProductId(productId);
 
         bool isNonConsumable = IsNonConsumableOrOneTime(productId, matchedItem);
         bool grantsNoAds = (matchedItem != null && matchedItem.GrantsRemoveInterstitialAds) || IsRemoveAdsProductId(productId);
@@ -341,15 +429,12 @@ public class IAPManager : MonoBehaviour
         var productIdsToRecord = new List<string>();
         var shopItemIdsToRecord = new List<string>();
 
-        ShopManager shopMgr = ResolveShopManager();
         foreach (string rawProductId in ownedProductIds)
         {
             if (string.IsNullOrEmpty(rawProductId))
                 continue;
 
-            ShopItemDefinition item = shopMgr != null
-                ? shopMgr.FindByRealMoneyProductId(rawProductId)
-                : null;
+            ShopItemDefinition item = FindCatalogItemByRealMoneyProductId(rawProductId);
 
             if (!IsNonConsumableOrOneTime(rawProductId, item))
                 continue;
@@ -435,8 +520,7 @@ public class IAPManager : MonoBehaviour
                 discovered.Add(builtInCandidates[i]);
         }
 
-        ShopManager shopMgr = ResolveShopManager();
-        ShopDatabase db = shopMgr != null ? shopMgr.Database : null;
+        ShopDatabase db = catalog;
         if (db?.Items != null && iapService != null)
         {
             for (int i = 0; i < db.Items.Count; i++)

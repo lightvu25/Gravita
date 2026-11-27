@@ -27,6 +27,8 @@ public class MockIAPService : MonoBehaviour, IIAPService
     };
 
     private readonly HashSet<string> purchasedNonConsumables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private readonly Queue<(string ProductId, string TransactionId)> pendingStartupOrders =
+        new Queue<(string ProductId, string TransactionId)>();
     private string forcedNextTransactionId;
 
     public bool IsInitialized { get; private set; } = true;
@@ -35,6 +37,19 @@ public class MockIAPService : MonoBehaviour, IIAPService
     {
         get => defaultStatus;
         set => defaultStatus = value;
+    }
+
+    public void SetAutoInitialize(bool value)
+    {
+        autoInitialize = value;
+        if (!value)
+            IsInitialized = false;
+    }
+
+    public void QueuePendingStartupOrder(string productId, string transactionId)
+    {
+        if (!string.IsNullOrEmpty(productId))
+            pendingStartupOrders.Enqueue((productId, transactionId));
     }
 
     private void Awake()
@@ -46,6 +61,12 @@ public class MockIAPService : MonoBehaviour, IIAPService
     public void Initialize(Action<bool> onComplete)
     {
         IsInitialized = true;
+        while (pendingStartupOrders.Count > 0)
+        {
+            var pending = pendingStartupOrders.Dequeue();
+            IAPManager.ProcessVerifiedStoreOrderStatic(pending.ProductId, pending.TransactionId, out _);
+        }
+
         Debug.Log("[MockIAPService] Initialized [MOCK] store successfully.");
         onComplete?.Invoke(true);
     }

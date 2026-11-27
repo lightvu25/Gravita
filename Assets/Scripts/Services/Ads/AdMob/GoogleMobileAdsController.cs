@@ -11,8 +11,16 @@ namespace GoogleMobileAds.Samples
     /// Demonstrates how to use the Google Mobile Ads Unity plugin.
     /// </summary>
     [AddComponentMenu("GoogleMobileAds/Samples/GoogleMobileAdsController")]
-    public class GoogleMobileAdsController : MonoBehaviour
+    public class GoogleMobileAdsController : MonoBehaviour, IPersistentManagedService
     {
+        public static GoogleMobileAdsController Instance { get; private set; }
+
+        public bool IsServiceInitialized => isServiceInitialized;
+        bool IPersistentManagedService.IsInitialized => isServiceInitialized;
+        public int SdkInitializeCallCount { get; private set; }
+
+        private bool isServiceInitialized;
+        private bool isInitializing;
         // Always use test ads.
         // https://developers.google.com/admob/unity/test-ads
         internal static List<string> TestDeviceIds = new List<string>()
@@ -47,9 +55,17 @@ namespace GoogleMobileAds.Samples
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void ResetStaticState()
         {
+            Instance = null;
             _isInitialized = null;
             OnInitialized = null;
             AnyFullScreenAdShowing = false;
+        }
+
+        public static void SetSdkInitializedForTesting(bool initialized)
+        {
+            _isInitialized = initialized;
+            if (initialized)
+                OnInitialized?.Invoke();
         }
 
         // Helper class that implements consent using the
@@ -57,11 +73,76 @@ namespace GoogleMobileAds.Samples
         [SerializeField, Tooltip("Controller for the Google User Messaging Platform (UMP) Unity plugin.")]
         private GoogleMobileAdsConsentController _consentController;
 
+        private void Awake()
+        {
+            if (PersistentRoot.HasPersistentRootAncestor(this))
+                return;
+
+            if (Instance != null && !ReferenceEquals(Instance, this))
+            {
+                PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
+                return;
+            }
+
+            RegisterSingletonInstance();
+            if (Application.isPlaying && transform.parent == null)
+                DontDestroyOnLoad(gameObject);
+
+            InitializeService();
+        }
+
+        public void RegisterSingletonInstance()
+        {
+            if (Instance == null || ReferenceEquals(Instance, this))
+                Instance = this;
+        }
+
+        public void InitializeService()
+        {
+            if (isServiceInitialized || isInitializing)
+                return;
+
+            isInitializing = true;
+            isServiceInitialized = true;
+            isInitializing = false;
+
+            if (_consentController == null)
+                _consentController = GetComponent<GoogleMobileAdsConsentController>() ?? GoogleMobileAdsConsentController.Instance;
+
+            StartSdkInitializationOnce();
+        }
+
+        private void OnEnable()
+        {
+            if (!isServiceInitialized)
+                return;
+        }
+
+        private void OnDisable()
+        {
+        }
+
+        private void OnDestroy()
+        {
+            if (ReferenceEquals(Instance, this))
+                Instance = null;
+        }
+
         /// <summary>
         /// Demonstrates how to configure Google Mobile Ads Unity plugin.
         /// </summary>
         private void Start()
         {
+            // Initialization is coordinated deterministically via InitializeService().
+        }
+
+        private void StartSdkInitializationOnce()
+        {
+            SdkInitializeCallCount++;
+
+            if (!Application.isPlaying)
+                return;
+
             // GMA raises ad events on a background thread by default on some
             // platforms — marshal them onto Unity's main thread.
             MobileAds.RaiseAdEventsOnUnityMainThread = true;
@@ -76,9 +157,6 @@ namespace GoogleMobileAds.Samples
             {
                 TestDeviceIds = TestDeviceIds
             });
-
-            if (_consentController == null)
-                _consentController = GetComponent<GoogleMobileAdsConsentController>();
 
             if (_consentController == null)
             {

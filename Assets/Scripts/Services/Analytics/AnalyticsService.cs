@@ -13,7 +13,7 @@ using UnityEngine;
 /// session_start fires exactly once per application/Play-Mode session —
 /// the static guard survives scene reloads but resets on domain reload.
 /// </summary>
-public class AnalyticsService : MonoBehaviour, IAnalyticsService
+public class AnalyticsService : MonoBehaviour, IAnalyticsService, IPersistentManagedService
 {
     /// <summary>Analytics abstraction for callers that prefer the interface.</summary>
     public static IAnalyticsService Instance { get; private set; }
@@ -21,35 +21,79 @@ public class AnalyticsService : MonoBehaviour, IAnalyticsService
     /// <summary>The active provider — exposed for the observer/tests to inspect.</summary>
     public IAnalyticsProvider Provider => provider;
 
+    public bool IsInitialized { get; private set; }
+
     private IAnalyticsProvider provider;
+    private bool isInitializing;
     private static bool sessionStarted;
+    internal static Func<FirebaseAnalyticsProvider> FirebaseProviderFactoryForTesting;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStaticState()
+    public static void ResetStaticState()
     {
         Instance = null;
         sessionStarted = false;
+        FirebaseProviderFactoryForTesting = null;
     }
 
     public static void ResetForTesting() => ResetStaticState();
 
     private void Awake()
     {
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
         if (Instance != null && !ReferenceEquals(Instance, this))
         {
-            Destroy(this);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
             return;
         }
 
-        Instance = this;
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
+
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
         if (provider == null)
             provider = new MockAnalyticsProvider();
+
+        IsInitialized = true;
+        isInitializing = false;
 
         if (!sessionStarted)
         {
             sessionStarted = true;
             Track(AnalyticsEvents.SessionStart);
         }
+
+        // Bidirectional readiness check (§7.4 #3): if FirebaseService already resolved during Loading.unity,
+        // upgrade immediately and replay buffered MockAnalyticsProvider events (e.g. session_start).
+        if (FirebaseService.Instance != null && FirebaseService.Instance.IsReady)
+            ConnectFirebaseAnalytics(FirebaseService.CurrentUserId);
+    }
+
+    private void OnEnable()
+    {
+        if (!IsInitialized)
+            return;
+    }
+
+    private void OnDisable()
+    {
     }
 
     private void OnDestroy()
@@ -78,13 +122,21 @@ public class AnalyticsService : MonoBehaviour, IAnalyticsService
         if (!(Instance is AnalyticsService svc))
             return;
 
+        string effectiveUserId = !string.IsNullOrEmpty(initialUserId)
+            ? initialUserId
+            : (PlayGamesService.Instance != null && PlayGamesService.Instance.IsAuthenticated
+                ? PlayGamesService.Instance.PlayerId
+                : null);
+
         if (customProvider == null && svc.provider is FirebaseAnalyticsProvider existingFb)
         {
-            existingFb.MarkBackendReady(initialUserId);
+            existingFb.MarkBackendReady(effectiveUserId);
             return;
         }
 
-        FirebaseAnalyticsProvider fbProvider = customProvider ?? new FirebaseAnalyticsProvider();
+        FirebaseAnalyticsProvider fbProvider = customProvider
+            ?? FirebaseProviderFactoryForTesting?.Invoke()
+            ?? new FirebaseAnalyticsProvider();
         if (svc.provider is MockAnalyticsProvider mock)
         {
             IReadOnlyList<AnalyticsEventRecord> buffered = mock.Events;
@@ -97,7 +149,7 @@ public class AnalyticsService : MonoBehaviour, IAnalyticsService
         }
 
         svc.SetProvider(fbProvider);
-        fbProvider.MarkBackendReady(initialUserId);
+        fbProvider.MarkBackendReady(effectiveUserId);
     }
 
     /// <summary>

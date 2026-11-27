@@ -102,7 +102,6 @@ public partial class GameInput
         ClearSwipe();
     }
 
-    private void OnDisable() => ClearMobileInput();
     private void OnApplicationFocus(bool focused) { if (!focused) ClearMobileInput(); }
     private void OnApplicationPause(bool paused) { if (paused) ClearMobileInput(); }
 

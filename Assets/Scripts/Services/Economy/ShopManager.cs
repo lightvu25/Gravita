@@ -27,7 +27,7 @@ public enum ShopPurchaseBlockReason
 ///   - Permanent Cosmetics (PlayerSkin) & one-time items cannot be bought twice (§6.3, §9.2).
 ///   - Atomic single-save execution via <see cref="RewardService.ExecuteTransaction"/> (§12.2).
 /// </summary>
-public class ShopManager : MonoBehaviour
+public class ShopManager : MonoBehaviour, IPersistentManagedService
 {
     public static ShopManager Instance { get; private set; }
 
@@ -40,35 +40,139 @@ public class ShopManager : MonoBehaviour
     private readonly HashSet<string> purchasedOneTimeItemIDs = new HashSet<string>();
     private readonly List<LootRollResult> lastLootRollResults = new List<LootRollResult>();
 
+    private IAPManager boundIapManager;
+    private IAPManager subscribedIapManager;
+    private bool isInitializing;
+    private bool isSubscribed;
+
+    public bool IsInitialized { get; private set; }
+    public bool IsSubscribed => isSubscribed;
     public ShopDatabase Database => database;
     public IReadOnlyList<LootRollResult> LastLootRollResults => lastLootRollResults;
     public string LastPurchasedLootSummary { get; private set; } = string.Empty;
     public RewardBundle LastPurchasedRewardBundle { get; private set; }
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        Instance = null;
+    }
+
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
+        if (Instance != null && !ReferenceEquals(Instance, this))
         {
-            Destroy(this);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
             return;
         }
 
-        Instance = this;
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
+
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void BindIAPManager(IAPManager iap)
+    {
+        if (boundIapManager != null && !ReferenceEquals(boundIapManager, iap))
+            DetachRuntimeListeners();
+
+        boundIapManager = iap;
+        if (IsInitialized && isActiveAndEnabled)
+            AttachRuntimeListeners();
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
         LoadFromProfile();
+        if (boundIapManager == null)
+            boundIapManager = IAPManager.Instance ?? FindAnyObjectByType<IAPManager>();
+
+        IsInitialized = true;
+        isInitializing = false;
+
+        if (isActiveAndEnabled)
+            AttachRuntimeListeners();
+    }
+
+    private void OnEnable()
+    {
+        if (!IsInitialized)
+            return;
+
+        AttachRuntimeListeners();
+    }
+
+    private void OnDisable()
+    {
+        DetachRuntimeListeners();
     }
 
     private void OnDestroy()
     {
-        if (Instance == this)
+        DetachRuntimeListeners();
+        if (ReferenceEquals(Instance, this))
             Instance = null;
+    }
+
+    private void AttachRuntimeListeners()
+    {
+        if (isSubscribed)
+            return;
+
+        IAPManager target = boundIapManager != null ? boundIapManager : IAPManager.Instance;
+        if (target == null)
+            return;
+
+        target.OnPurchaseSucceeded += HandleIapPurchaseSucceeded;
+        subscribedIapManager = target;
+        isSubscribed = true;
+    }
+
+    private void DetachRuntimeListeners()
+    {
+        if (!isSubscribed)
+            return;
+
+        if (subscribedIapManager != null)
+            subscribedIapManager.OnPurchaseSucceeded -= HandleIapPurchaseSucceeded;
+
+        subscribedIapManager = null;
+        isSubscribed = false;
+    }
+
+    private void HandleIapPurchaseSucceeded(string unusedProductId)
+    {
+        LoadFromProfile();
+    }
+
+    public void ReloadFromProfile()
+    {
+        LoadFromProfile();
     }
 
     public void SetDatabase(ShopDatabase customDatabase)
     {
-        if (Instance == null)
+        if (Instance == null && !PersistentRoot.HasPersistentRootAncestor(this))
             Instance = this;
 
         database = customDatabase;
+        IAPManager targetIap = boundIapManager ?? IAPManager.Instance ?? FindAnyObjectByType<IAPManager>();
+        targetIap?.BindCatalogIfNull(customDatabase);
     }
 
     public void SetDatabaseIfNull(ShopDatabase fallbackDatabase)

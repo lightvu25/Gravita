@@ -10,9 +10,11 @@ using UnityEngine;
 ///   3. In-memory snapshot + single atomic <see cref="SaveManager.TrySaveProfile"/> commit with full rollback on disk write failure.
 ///   4. UI & Analytics event dispatch strictly AFTER durable persistence succeeds.
 /// </summary>
-public class RewardService : MonoBehaviour
+public class RewardService : MonoBehaviour, IPersistentManagedService
 {
     public static RewardService Instance { get; private set; }
+    public bool IsInitialized { get; private set; }
+    private bool isInitializing;
 
     /// <summary>Fired whenever a reward bundle is successfully persisted.</summary>
     public event Action<RewardBundle> OnRewardGranted;
@@ -32,18 +34,51 @@ public class RewardService : MonoBehaviour
 
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (PersistentRoot.HasPersistentRootAncestor(this))
+            return;
+
+        if (Instance != null && !ReferenceEquals(Instance, this))
         {
-            Destroy(this);
+            PersistentRoot.DestroyDuplicateComponentOrGameObject(this);
             return;
         }
 
-        Instance = this;
+        RegisterSingletonInstance();
+        if (Application.isPlaying && transform.parent == null)
+            DontDestroyOnLoad(gameObject);
+
+        InitializeService();
+    }
+
+    public void RegisterSingletonInstance()
+    {
+        if (Instance == null || ReferenceEquals(Instance, this))
+            Instance = this;
+    }
+
+    public void InitializeService()
+    {
+        if (IsInitialized || isInitializing)
+            return;
+
+        isInitializing = true;
+        IsInitialized = true;
+        isInitializing = false;
+    }
+
+    private void OnEnable()
+    {
+        if (!IsInitialized)
+            return;
+    }
+
+    private void OnDisable()
+    {
     }
 
     private void OnDestroy()
     {
-        if (Instance == this)
+        if (ReferenceEquals(Instance, this))
             Instance = null;
     }
 
