@@ -1,12 +1,11 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class BootstrapUI : MonoBehaviour
 {
     [Header("Scene")]
-    [SerializeField] private string nextSceneName = "GameScene";
+    [SerializeField] private string nextSceneName = SceneNames.MainMenu;
 
     [Header("Input")]
     [SerializeField] private Button tapButton;
@@ -15,7 +14,7 @@ public class BootstrapUI : MonoBehaviour
     [Header("Transition")]
     [SerializeField] private UIPanelAnimator panelAnimator;
     [SerializeField] private bool useFadeTransition = true;
-    [SerializeField, Min(0f)] private float fadeOutDuration = 0.35f;
+    [SerializeField, Min(0f)] private float fadeOutDuration = 0.3f;
 
     private bool continuing;
     private bool buttonBound;
@@ -42,7 +41,7 @@ public class BootstrapUI : MonoBehaviour
 
     private void Update()
     {
-        if (continuing) return;
+        if (continuing || SceneLoader.State != SceneTransitionState.Idle) return;
         if (Time.unscaledTime - openedAt < inputDelay) return;
 
         bool tapped =
@@ -54,7 +53,7 @@ public class BootstrapUI : MonoBehaviour
 
     public void Continue()
     {
-        if (continuing) return;
+        if (continuing || SceneLoader.State != SceneTransitionState.Idle) return;
         continuing = true;
 
         GameHaptics.Play(HapticEvent.UISelect);
@@ -68,16 +67,21 @@ public class BootstrapUI : MonoBehaviour
 
     private void LoadNextScene()
     {
-        if (string.IsNullOrEmpty(nextSceneName))
-            return;
+        string targetScene = string.IsNullOrWhiteSpace(nextSceneName) || string.Equals(nextSceneName, "GameScene", System.StringComparison.Ordinal)
+            ? SceneNames.MainMenu
+            : nextSceneName;
 
-        if (useFadeTransition)
+        float duration = useFadeTransition
+            ? (fadeOutDuration > 0f ? fadeOutDuration : 0.3f)
+            : 0f;
+
+        if (!SceneLoader.TransitionTo(
+                targetScene,
+                useLoadingScene: false,
+                fadeDuration: duration,
+                onFailed: _ => continuing = false))
         {
-            ScreenTransition.GetOrCreate().FadeOut(fadeOutDuration, () => SceneManager.LoadScene(nextSceneName));
-        }
-        else
-        {
-            SceneManager.LoadScene(nextSceneName);
+            continuing = false;
         }
     }
 }

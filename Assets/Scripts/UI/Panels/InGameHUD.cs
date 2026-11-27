@@ -32,6 +32,10 @@ public class InGameHUD : MonoBehaviour, IUIPanel
 
     private int movesUsed;
     private bool buttonsBound;
+    private bool gameplaySubscribed;
+
+    public int SpawnedPowerButtonCount => spawnedPowerButtons.Count;
+    public bool HasGameplaySubscriptions => gameplaySubscribed;
 
     private void Awake()
     {
@@ -47,6 +51,9 @@ public class InGameHUD : MonoBehaviour, IUIPanel
 
     private void Update()
     {
+        if (GameplaySessionContext.IsStartupSuppressedByAbortedTransition)
+            return;
+
         if (spawnedPowerButtons.Count == 0 || powerUpController == null)
             return;
 
@@ -58,6 +65,12 @@ public class InGameHUD : MonoBehaviour, IUIPanel
 
     private void Start()
     {
+        if (GameplaySessionContext.IsStartupSuppressedByAbortedTransition)
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+
         if (flowController != null)
         {
             flowController.OnLevelStarted += HandleLevelStarted;
@@ -87,6 +100,7 @@ public class InGameHUD : MonoBehaviour, IUIPanel
         MazeRunnerService.OnAnyRoomChanged += HandleRunnerRoomChanged;
         MazeRunnerService.OnAnyRunEnded += HandleRunnerRunEnded;
         MazeRunnerService.OnAnyInRunCoinsChanged += HandleRunnerCoinsChanged;
+        gameplaySubscribed = true;
 
         RefreshHUD();
     }
@@ -94,6 +108,10 @@ public class InGameHUD : MonoBehaviour, IUIPanel
     private void OnDestroy()
     {
         UnbindButtons();
+
+        if (!gameplaySubscribed)
+            return;
+        gameplaySubscribed = false;
 
         if (PlayerMovement.Instance != null)
             PlayerMovement.Instance.OnMoveStopped -= HandleMoveCompleted;

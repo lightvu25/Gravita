@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using DG.Tweening;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
@@ -717,7 +719,7 @@ public class EventDetailPopupUI : MonoBehaviour, IUIPanel
 
     private void OnCtaClicked()
     {
-        if (boundEvent == null)
+        if (boundEvent == null || SceneLoader.State != SceneTransitionState.Idle)
             return;
 
         GameHaptics.Play(HapticEvent.UISelect);
@@ -725,13 +727,53 @@ public class EventDetailPopupUI : MonoBehaviour, IUIPanel
 
         if (boundEvent.GameplayMode == EventGameplayMode.LevelClimb)
         {
-            int nextStage = EventService.GetNextPlayableStageIndex(boundEvent);
-            if (nextStage < 0 || !EventService.IsEventActive(boundEvent))
+            if (!EventService.IsEventActive(boundEvent))
+            {
+                UIAudio.Play(UISoundType.ErrorOrLocked);
+                Debug.LogError($"[EventDetailPopupUI] Cannot launch expired event '{boundEvent.EventId}'.", this);
+                RefreshAll();
                 return;
+            }
 
-            LevelFlowController flow = LevelFlowController.ResolveInstance();
-            if (flow != null && flow.StartEventLevel(boundEvent, nextStage))
-                CloseSelf();
+            int nextStage = EventService.GetNextPlayableStageIndex(boundEvent);
+            if (nextStage < 0)
+            {
+                UIAudio.Play(UISoundType.ErrorOrLocked);
+                Debug.LogError($"[EventDetailPopupUI] Cannot launch event '{boundEvent.EventId}' — invalid stage index ({nextStage}).", this);
+                return;
+            }
+
+            LevelFlowController flow = SceneLoader.HasCustomBackendForTesting ? null : LevelFlowController.ResolveInstance();
+            bool useInSceneLaunch = flow != null
+                && (!SceneLoader.CanPerformRuntimeSceneTransition
+                    || (!SceneLoader.HasCustomBackendForTesting && !SceneLoader.CanStreamScene(SceneNames.Gameplay))
+                    || string.Equals(SceneManager.GetActiveScene().name, SceneNames.Gameplay, StringComparison.Ordinal));
+
+            if (useInSceneLaunch)
+            {
+                if (flow.StartEventLevel(boundEvent, nextStage))
+                    CloseSelf();
+                return;
+            }
+
+            if (!GameplaySessionContext.TrySetEventStage(boundEvent, nextStage, requireActiveEvent: true))
+            {
+                UIAudio.Play(UISoundType.ErrorOrLocked);
+                return;
+            }
+
+            if (!SceneLoader.TransitionTo(
+                    SceneNames.Gameplay,
+                    useLoadingScene: false,
+                    fadeDuration: 0.3f,
+                    suppressAutoRevealOnArrival: true))
+            {
+                GameplaySessionContext.ClearLaunchRequest();
+                UIAudio.Play(UISoundType.ErrorOrLocked);
+                return;
+            }
+
+            CloseSelf();
             return;
         }
 
@@ -739,8 +781,23 @@ public class EventDetailPopupUI : MonoBehaviour, IUIPanel
         UIPanelType targetPanel = boundEvent.CtaTargetPanel;
         RunnerModeKind runnerMode = boundEvent.CtaRunnerMode;
 
+        if (action == EventBannerActionType.StartRunnerMode)
+        {
+            if (!EventService.IsEventActive(boundEvent))
+            {
+                UIAudio.Play(UISoundType.ErrorOrLocked);
+                Debug.LogError($"[EventDetailPopupUI] Cannot launch Runner for expired event '{boundEvent.EventId}'.", this);
+                RefreshAll();
+                return;
+            }
+
+            if (ExecuteEventAction(action, targetPanel, runnerMode, originatingEvent: boundEvent))
+                CloseSelf();
+            return;
+        }
+
         CloseSelf();
-        ExecuteEventAction(action, targetPanel, runnerMode);
+        ExecuteEventAction(action, targetPanel, runnerMode, originatingEvent: boundEvent);
     }
 
     private void OnCloseClicked()
@@ -792,30 +849,82 @@ public class EventDetailPopupUI : MonoBehaviour, IUIPanel
 
     public static void ExecuteEventAction(EventBannerActionType actionType, UIPanelType targetPanel, RunnerModeKind runnerMode)
     {
+        ExecuteEventAction(actionType, targetPanel, runnerMode, originatingEvent: null);
+    }
+
+    public static bool ExecuteEventAction(
+        EventBannerActionType actionType,
+        UIPanelType targetPanel,
+        RunnerModeKind runnerMode,
+        GameEventDefinition originatingEvent)
+    {
         switch (actionType)
         {
             case EventBannerActionType.StartRunnerMode:
             {
-                MazeRunnerService runner = MazeRunnerService.Instance != null
-                    ? MazeRunnerService.Instance
-                    : FindAnyObjectByType<MazeRunnerService>();
+                if (SceneLoader.State != SceneTransitionState.Idle)
+                    return false;
 
-                if (runner != null)
+                if (originatingEvent != null && !EventService.IsEventActive(originatingEvent))
+                {
+                    Debug.LogError($"[EventDetailPopupUI] Rejected Runner launch for inactive event '{originatingEvent.EventId}'.");
+                    return false;
+                }
+
+                MazeRunnerService runner = SceneLoader.HasCustomBackendForTesting
+                    ? null
+                    : (MazeRunnerService.Instance != null ? MazeRunnerService.Instance : FindAnyObjectByType<MazeRunnerService>());
+
+                bool useInSceneLaunch = runner != null
+                    && (!SceneLoader.CanPerformRuntimeSceneTransition
+                        || (!SceneLoader.HasCustomBackendForTesting && !SceneLoader.CanStreamScene(SceneNames.Gameplay))
+                        || string.Equals(SceneManager.GetActiveScene().name, SceneNames.Gameplay, StringComparison.Ordinal));
+
+                if (useInSceneLaunch)
                 {
                     UIManager.Instance?.CloseAllPopups();
+                    LevelFlowController.ResolveInstance()?.SetPendingRunnerOriginatingEvent(originatingEvent);
                     if (runner.StartRun(runnerMode))
-                        return;
+                        return true;
+                }
+                else if (SceneLoader.CanPerformRuntimeSceneTransition)
+                {
+                    if (!GameplaySessionContext.TrySetMazeRunner(runnerMode, originatingEvent, requireActiveOriginatingEvent: true))
+                        return false;
+
+                    if (!SceneLoader.TransitionTo(
+                            SceneNames.Gameplay,
+                            useLoadingScene: false,
+                            fadeDuration: 0.3f,
+                            suppressAutoRevealOnArrival: true))
+                    {
+                        GameplaySessionContext.ClearLaunchRequest();
+                        return false;
+                    }
+
+                    UIManager.Instance?.CloseAllPopups();
+                    return true;
                 }
 
                 if (UIManager.Instance != null && UIManager.Instance.IsPanelRegistered(UIPanelType.Runner))
+                {
                     UIManager.Instance.OpenPanel(UIPanelType.Runner);
-                break;
+                    return true;
+                }
+
+                return false;
             }
 
             case EventBannerActionType.JumpToPanel:
                 if (targetPanel != UIPanelType.None && UIManager.Instance != null && UIManager.Instance.IsPanelRegistered(targetPanel))
+                {
                     UIManager.Instance.OpenPanel(targetPanel);
-                break;
+                    return true;
+                }
+                return false;
+
+            default:
+                return false;
         }
     }
 

@@ -39,12 +39,18 @@ public class BlindBoxUI : MonoBehaviour, IUIPanel
     private bool HasDedicatedCompletionButton =>
         openBoxButton != null && openBoxButton.GetComponentInParent<MainMenuUI>(true) == null;
 
+    private BlindBoxService ResolveBlindBoxService()
+    {
+        if (blindBoxService == null)
+            blindBoxService = BlindBoxService.Instance != null ? BlindBoxService.Instance : FindAnyObjectByType<BlindBoxService>();
+        return blindBoxService;
+    }
+
     private void Awake()
     {
         if (flowController == null)
             flowController = LevelFlowController.ResolveInstance();
-        if (blindBoxService == null)
-            blindBoxService = BlindBoxService.Instance != null ? BlindBoxService.Instance : FindAnyObjectByType<BlindBoxService>();
+        ResolveBlindBoxService();
 
         BindButtons();
 
@@ -107,7 +113,7 @@ public class BlindBoxUI : MonoBehaviour, IUIPanel
 
     private void HandleLevelCompleted()
     {
-        blindBoxService?.ResetBox();
+        ResolveBlindBoxService()?.ResetBox();
         if (!EconomyBalanceConfig.Active.EnablePostLevelBlindBox)
         {
             if (blindBoxPanel != null) blindBoxPanel.SetActive(false);
@@ -120,7 +126,7 @@ public class BlindBoxUI : MonoBehaviour, IUIPanel
 
     private void HandleLevelStarted()
     {
-        blindBoxService?.ResetBox();
+        ResolveBlindBoxService()?.ResetBox();
         if (blindBoxPanel != null) blindBoxPanel.SetActive(false);
         if (HasDedicatedCompletionButton) openBoxButton.gameObject.SetActive(false);
     }
@@ -139,14 +145,15 @@ public class BlindBoxUI : MonoBehaviour, IUIPanel
     /// <summary>Opens the blind box panel — also used by the Map screen's chest button.</summary>
     public void ShowPanel()
     {
-        if (blindBoxService != null && !BlindBoxService.CanClaimDailyBox() && !blindBoxService.IsOpened)
+        BlindBoxService service = ResolveBlindBoxService();
+        if (service != null && !BlindBoxService.CanClaimDailyBox() && !service.IsOpened)
         {
             ClosePanelThroughManagerOrSelf();
             return;
         }
 
         if (BlindBoxService.CanClaimDailyBox())
-            blindBoxService?.ResetBox();
+            service?.ResetBox();
 
         GameObject targetPanel = blindBoxPanel != null ? blindBoxPanel : gameObject;
         if (!targetPanel.activeSelf)
@@ -159,7 +166,7 @@ public class BlindBoxUI : MonoBehaviour, IUIPanel
         if (PanelAnimator != null) PanelAnimator.PlayIn();
         else targetPanel.SetActive(true);
 
-        if (blindBoxService != null && blindBoxService.IsOpened)
+        if (service != null && service.IsOpened)
             SetOpenedVisuals();
         else
             SetClosedVisuals();
@@ -167,7 +174,8 @@ public class BlindBoxUI : MonoBehaviour, IUIPanel
 
     private void OpenBox()
     {
-        if (blindBoxService == null || blindBoxService.IsOpened) return;
+        BlindBoxService service = ResolveBlindBoxService();
+        if (service == null || service.IsOpened) return;
 
         GameHaptics.Play(HapticEvent.UISelect);
         UIAudio.Play(UISoundType.ButtonClick);
@@ -190,7 +198,8 @@ public class BlindBoxUI : MonoBehaviour, IUIPanel
         if (revealDelay > 0f)
             yield return new WaitForSecondsRealtime(revealDelay);
 
-        RewardBundle bundle = blindBoxService != null ? blindBoxService.Open(allowDirectMenuOpen: true) : null;
+        BlindBoxService service = ResolveBlindBoxService();
+        RewardBundle bundle = service != null ? service.Open(allowDirectMenuOpen: true) : null;
         UIAudio.Play(UISoundType.BlindBoxOpen);
 
         bool shownPopup = bundle != null && !bundle.IsEmpty &&
@@ -199,8 +208,8 @@ public class BlindBoxUI : MonoBehaviour, IUIPanel
         if (rewardText != null)
         {
             rewardText.gameObject.SetActive(true);
-            rewardText.text = bundle != null
-                ? $"You got {blindBoxService.LastRewardLabel}!"
+            rewardText.text = bundle != null && service != null
+                ? $"You got {service.LastRewardLabel}!"
                 : "Nothing inside...";
             rewardText.transform.DOKill();
             rewardText.transform.localScale = Vector3.one * 0.5f;
@@ -233,17 +242,18 @@ public class BlindBoxUI : MonoBehaviour, IUIPanel
 
     private void SetOpenedVisuals()
     {
+        BlindBoxService service = ResolveBlindBoxService();
         if (boxButton != null) boxButton.interactable = false;
         if (rewardText != null)
         {
             rewardText.gameObject.SetActive(true);
-            rewardText.text = blindBoxService != null
-                ? $"You got {blindBoxService.LastRewardLabel}!"
+            rewardText.text = service != null
+                ? $"You got {service.LastRewardLabel}!"
                 : "";
         }
         if (doubleButton != null)
         {
-            bool canDouble = blindBoxService != null && !blindBoxService.IsDoubled && !string.IsNullOrEmpty(blindBoxService.LastRewardLabel);
+            bool canDouble = service != null && !service.IsDoubled && !string.IsNullOrEmpty(service.LastRewardLabel);
             doubleButton.gameObject.SetActive(canDouble);
             doubleButton.interactable = canDouble;
         }
@@ -252,14 +262,15 @@ public class BlindBoxUI : MonoBehaviour, IUIPanel
 
     private void DoubleReward()
     {
-        if (blindBoxService == null || blindBoxService.IsDoubled) return;
+        BlindBoxService service = ResolveBlindBoxService();
+        if (service == null || service.IsDoubled) return;
 
         GameHaptics.Play(HapticEvent.UISelect);
         UIAudio.Play(UISoundType.ButtonClick);
 
         if (doubleButton != null) doubleButton.interactable = false;
 
-        blindBoxService.DoubleWithAd(success =>
+        service.DoubleWithAd(success =>
         {
             if (!isActiveAndEnabled) return;
 
@@ -267,7 +278,7 @@ public class BlindBoxUI : MonoBehaviour, IUIPanel
             {
                 UIAudio.Play(UISoundType.RewardClaim);
                 if (rewardText != null)
-                    rewardText.text = $"You got {blindBoxService.LastRewardLabel} x2!";
+                    rewardText.text = $"You got {service.LastRewardLabel} x2!";
                 if (doubleButton != null) doubleButton.gameObject.SetActive(false);
             }
             else if (doubleButton != null)

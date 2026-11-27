@@ -129,6 +129,9 @@ public class CutsceneManager : MonoBehaviour
 
     private void Start()
     {
+        if (GameplaySessionContext.IsStartupSuppressedByAbortedTransition)
+            return;
+
         ConfigureDirector(openingDirector);
         ConfigureDirector(deathDirector);
         ConfigureDirector(goalDirector);
@@ -156,6 +159,9 @@ public class CutsceneManager : MonoBehaviour
     /// </summary>
     public void PlayOpening(Action onComplete = null)
     {
+        if (GameplaySessionContext.IsStartupSuppressedByAbortedTransition)
+            return;
+
         if (!TryStartSequence(OpeningRoutine(onComplete)))
             onComplete?.Invoke(); // a sequence is already running — don't strand the caller
     }

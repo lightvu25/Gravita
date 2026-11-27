@@ -128,6 +128,9 @@ public class LevelFlowController : MonoBehaviour
     private GameEventDefinition activeEventDefinition;
     private int activeEventStageIndex = -1;
     private bool isReturningToEventScreen;
+    private GameplaySessionMode activeSessionMode = GameplaySessionMode.None;
+    private GameEventDefinition activeOriginatingEvent;
+    private GameEventDefinition pendingRunnerOriginatingEvent;
 
     public LevelState  CurrentState   => currentState;
     public LevelData   CurrentLevelData => levelData;
@@ -141,6 +144,8 @@ public class LevelFlowController : MonoBehaviour
         && activeEventDefinition.EventLevels != null
         && activeEventStageIndex + 1 < activeEventDefinition.EventLevels.Count;
     public bool        IsReturningToEventScreen => isReturningToEventScreen;
+    public GameplaySessionMode ActiveSessionMode => activeSessionMode;
+    public GameEventDefinition ActiveOriginatingEvent => activeOriginatingEvent;
     public long        CurrentRunId   => currentRunId;
     public bool        HasTouchedHazardThisRun => hasTouchedHazardThisRun;
     public int         MovesUsedThisRun => movesUsedThisRun;
@@ -202,15 +207,55 @@ public class LevelFlowController : MonoBehaviour
         ValidateReferences();
     }
 
+    public void SetPendingRunnerOriginatingEvent(GameEventDefinition eventDef)
+    {
+        pendingRunnerOriginatingEvent = eventDef;
+    }
+
     private void Start()
     {
-        // If the Main Menu passed a specific level via the global GameSession, use it.
-        if (GameSession.Instance != null && GameSession.Instance.pendingLevel != null)
+        if (GameplaySessionContext.IsStartupSuppressedByAbortedTransition)
         {
-            levelData = GameSession.Instance.pendingLevel;
-            GameSession.Instance.pendingLevel = null; // Clear it after reading
-            StartLevel(levelData);
+            currentState = LevelState.Idle;
             return;
+        }
+
+        if (GameplaySessionContext.TryConsumeLaunchRequest(out GameplayLaunchRequest launchRequest))
+        {
+            switch (launchRequest.Mode)
+            {
+                case GameplaySessionMode.Campaign:
+                    StartLevel(launchRequest.CampaignLevel);
+                    if (currentState != LevelState.Playing)
+                    {
+                        ScreenTransition.Instance?.InstantReveal();
+                        ReturnToMap();
+                    }
+                    return;
+
+                case GameplaySessionMode.EventStage:
+                    if (!StartEventLevel(launchRequest.EventDefinition, launchRequest.EventStageIndex))
+                    {
+                        ScreenTransition.Instance?.InstantReveal();
+                        ReturnToMap();
+                    }
+                    return;
+
+                case GameplaySessionMode.MazeRunner:
+                    MazeRunnerService runner = activeRunnerService != null
+                        ? activeRunnerService
+                        : (MazeRunnerService.Instance != null ? MazeRunnerService.Instance : FindAnyObjectByType<MazeRunnerService>());
+                    SetPendingRunnerOriginatingEvent(launchRequest.OriginatingEvent);
+                    if (runner == null || !runner.StartRun(launchRequest.RunnerMode))
+                    {
+                        pendingRunnerOriginatingEvent = null;
+                        activeOriginatingEvent = launchRequest.OriginatingEvent;
+                        activeSessionMode = GameplaySessionMode.MazeRunner;
+                        ScreenTransition.Instance?.InstantReveal();
+                        ReturnToMap();
+                    }
+                    return;
+            }
         }
 
         if (autoStartLevel && levelData != null)
@@ -251,6 +296,9 @@ public class LevelFlowController : MonoBehaviour
     /// </summary>
     public void StartLevel(LevelData data)
     {
+        activeSessionMode = GameplaySessionMode.Campaign;
+        activeOriginatingEvent = null;
+        pendingRunnerOriginatingEvent = null;
         StartLevelInternal(data, clearEventContext: true);
     }
 
@@ -274,6 +322,9 @@ public class LevelFlowController : MonoBehaviour
 
         activeEventDefinition = eventDef;
         activeEventStageIndex = stageIndex;
+        activeSessionMode = GameplaySessionMode.EventStage;
+        activeOriginatingEvent = eventDef;
+        pendingRunnerOriginatingEvent = null;
         LastEventStageSettlement = default;
 
         StartLevelInternal(stageData, clearEventContext: false);
@@ -281,6 +332,8 @@ public class LevelFlowController : MonoBehaviour
         {
             activeEventDefinition = null;
             activeEventStageIndex = -1;
+            activeSessionMode = GameplaySessionMode.None;
+            activeOriginatingEvent = null;
             return false;
         }
 
@@ -303,6 +356,11 @@ public class LevelFlowController : MonoBehaviour
             Debug.LogError("[LevelFlowController] Cannot start level — LevelData is null.", this);
             return;
         }
+
+        LastEconomySettlement = default;
+        LastClearReward = null;
+        LastCompletedStars = 0;
+        LastFailReason = null;
 
         if (clearEventContext)
         {
@@ -363,13 +421,24 @@ public class LevelFlowController : MonoBehaviour
             return;
         }
 
+        GameEventDefinition resolvedOrigin = pendingRunnerOriginatingEvent != null
+            ? pendingRunnerOriginatingEvent
+            : (activeSessionMode == GameplaySessionMode.MazeRunner ? activeOriginatingEvent : null);
+        pendingRunnerOriginatingEvent = null;
+
         SetState(LevelState.Loading);
         UnhookCurrentRoot();
         levelLoader?.UnloadCurrentLevel();
         levelData = null;
         activeEventDefinition = null;
         activeEventStageIndex = -1;
+        activeSessionMode = GameplaySessionMode.MazeRunner;
+        activeOriginatingEvent = resolvedOrigin;
         LastEventStageSettlement = default;
+        LastEconomySettlement = default;
+        LastClearReward = null;
+        LastCompletedStars = 0;
+        LastFailReason = null;
 
         activeRunnerService = runnerService;
         currentRoot = initialRoom.LevelRoot;
@@ -438,8 +507,16 @@ public class LevelFlowController : MonoBehaviour
         OnLevelStarted?.Invoke();
         LevelEvents.RaiseLevelStarted(this);
 
+        if (UIManager.Instance != null && UIManager.Instance.IsPanelRegistered(UIPanelType.GameplayHUD))
+            UIManager.Instance.OpenPanel(UIPanelType.GameplayHUD);
+
         // Opening sequence — covers the level load, reveals, unlocks input.
-        cutsceneManager?.PlayOpening();
+        if (cutsceneManager != null)
+            cutsceneManager.PlayOpening();
+        else if (ScreenTransition.Instance != null
+                 && ScreenTransition.Instance.CurrentAlpha > 0.001f
+                 && !SceneLoader.IsTransitioning)
+            ScreenTransition.Instance.FadeIn(0.3f);
     }
 
     private void UnhookCurrentRoot()
@@ -462,6 +539,12 @@ public class LevelFlowController : MonoBehaviour
 
         cutsceneManager?.StopActiveSequence();
         UIManager.Instance?.ClosePanelIfOpen(UIPanelType.Revive);
+
+        LastEventStageSettlement = default;
+        LastEconomySettlement = default;
+        LastClearReward = null;
+        LastCompletedStars = 0;
+        LastFailReason = null;
 
         if (activeRunnerService != null)
         {
@@ -607,29 +690,46 @@ public class LevelFlowController : MonoBehaviour
         bool wasPlaying = currentState == LevelState.Playing || isAwaitingReviveDecision;
         isAwaitingReviveDecision = false;
         cutsceneManager?.StopActiveSequence();
+        Time.timeScale = 1f;
         ProgressionManager.Instance?.UnlockLoadoutAfterRun();
+        UIManager.Instance?.ClosePanelIfOpen(UIPanelType.Pause);
         UIManager.Instance?.ClosePanelIfOpen(UIPanelType.Revive);
         UIManager.Instance?.ClosePanelIfOpen(UIPanelType.Result);
 
-        if (activeRunnerService != null)
+        MazeRunnerService runner = activeRunnerService != null
+            ? activeRunnerService
+            : (MazeRunnerService.Instance != null && (MazeRunnerService.Instance.IsRunActive || MazeRunnerService.Instance.IsShowingRunnerResult)
+                ? MazeRunnerService.Instance
+                : null);
+
+        if (runner != null)
         {
-            MazeRunnerService runner = activeRunnerService;
             UnhookCurrentRoot();
             activeRunnerService = null;
             currentRoot = null;
-            runner.ClearRunnerResultFlag();
-            runner.CleanupRunWorld();
+            runner.AbortActiveRunWithoutSettlement();
         }
         else
         {
+            UnhookCurrentRoot();
+            currentRoot = null;
             levelLoader?.UnloadCurrentLevel();
         }
 
-        GameEventDefinition returningEvent = activeEventDefinition;
-        RewardBundle pendingCompletionReward = LastEventStageSettlement.CompletionBonusGranted;
+        GameEventDefinition returningEvent = activeEventDefinition != null ? activeEventDefinition : activeOriginatingEvent;
+        RewardBundle pendingCompletionReward = !wasPlaying ? LastEventStageSettlement.CompletionBonusGranted : null;
+        MenuReturnDestination destination = (returningEvent != null || activeSessionMode == GameplaySessionMode.EventStage)
+            ? MenuReturnDestination.EventDetail
+            : (activeSessionMode == GameplaySessionMode.MazeRunner ? MenuReturnDestination.Runner : MenuReturnDestination.Map);
+
+        activeSessionMode = GameplaySessionMode.None;
+        activeOriginatingEvent = null;
+        pendingRunnerOriginatingEvent = null;
         activeEventDefinition = null;
         activeEventStageIndex = -1;
         LastEventStageSettlement = default;
+        LastEconomySettlement = default;
+        LastClearReward = null;
 
         SetState(LevelState.Idle);
         if (wasPlaying)
@@ -637,7 +737,7 @@ public class LevelFlowController : MonoBehaviour
             OnAnyRunFailedOrAbandoned?.Invoke(this, currentRunId);
         }
 
-        isReturningToEventScreen = returningEvent != null;
+        isReturningToEventScreen = destination == MenuReturnDestination.EventDetail;
         try
         {
             OnReturnToMapRequested?.Invoke();
@@ -648,28 +748,44 @@ public class LevelFlowController : MonoBehaviour
             isReturningToEventScreen = false;
         }
 
-        // MainMenuScreen is inactive at boot — UIManager activation is the
-        // only reliable way to bring the menu shell back up.
-        if (UIManager.Instance != null)
+        GameplaySessionContext.SetMenuReturn(destination, returningEvent, pendingCompletionReward);
+
+        // Co-hosted single-scene EditMode tests register MainMenu in the active UIManager.
+        if (UIManager.Instance != null && UIManager.Instance.IsPanelRegistered(UIPanelType.MainMenu))
         {
+            GameplaySessionContext.ClearMenuReturn();
             UIManager.Instance.OpenPanel(UIPanelType.MainMenu);
-            if (returningEvent != null && UIManager.Instance.IsPanelRegistered(UIPanelType.Event))
+            if (destination == MenuReturnDestination.EventDetail && UIManager.Instance.IsPanelRegistered(UIPanelType.Event))
             {
                 UIManager.Instance.ShowScreen(UIPanelType.Event);
-                EventDetailPopupUI detailPopup = UIManager.Instance.GetPanel<EventDetailPopupUI>(UIPanelType.EventDetail);
-                detailPopup?.BindEvent(returningEvent);
-                if (UIManager.Instance.IsPanelRegistered(UIPanelType.EventDetail))
-                    UIManager.Instance.PushPopup(UIPanelType.EventDetail);
-                else
-                    detailPopup?.Show();
+                if (returningEvent != null && EventService.IsEventActive(returningEvent))
+                {
+                    EventDetailPopupUI detailPopup = UIManager.Instance.GetPanel<EventDetailPopupUI>(UIPanelType.EventDetail);
+                    detailPopup?.BindEvent(returningEvent);
+                    if (UIManager.Instance.IsPanelRegistered(UIPanelType.EventDetail))
+                        UIManager.Instance.PushPopup(UIPanelType.EventDetail);
+                    else
+                        detailPopup?.Show();
+                }
 
                 if (pendingCompletionReward != null && !pendingCompletionReward.IsEmpty)
                     CoinUI.TryShowRewardPopup(pendingCompletionReward, alreadyGrantedBase: true);
             }
-            else
+            else if (destination == MenuReturnDestination.Runner && UIManager.Instance.IsPanelRegistered(UIPanelType.Runner))
+            {
+                UIManager.Instance.ShowScreen(UIPanelType.Runner);
+            }
+            else if (UIManager.Instance.IsPanelRegistered(UIPanelType.Map))
             {
                 UIManager.Instance.ShowScreen(UIPanelType.Map);
             }
+
+            return;
+        }
+
+        if (SceneLoader.CanPerformRuntimeSceneTransition)
+        {
+            SceneLoader.TransitionTo(SceneNames.MainMenu, useLoadingScene: false, fadeDuration: 0.3f);
         }
     }
 

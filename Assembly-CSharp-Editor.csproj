@@ -60,6 +60,7 @@
     <Compile Include="Assets\Scripts\Editor\Tests\MazeGen\MazePatternTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Events\GameEventDefinitionEditor.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\Economy\SaveAndTransactionLedgerTests.cs" />
+    <Compile Include="Assets\Scripts\Editor\Tests\SceneSplitPhase3ContractTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\Economy\MissionAndClockGuardTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\MazeGen\MazeReferenceMapsTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\MazeGen\MazeSlideGraphTests.cs" />
@@ -84,6 +85,7 @@
     <Compile Include="Assets\Scripts\Editor\PlayerAnimationAssetBootstrap.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\MazeGen\MazePreviewStateTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\MazeGen\MazeValidatorTests.cs" />
+    <Compile Include="Assets\Scripts\Editor\Tests\SceneSplitPhase1ContractTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\Economy\CampaignEconomyTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\GameplayPerformanceOptimizationTests.cs" />
     <Compile Include="Assets\Editor\EconomySetupAndDataTool.cs" />
@@ -97,6 +99,7 @@
     <Compile Include="Assets\Scripts\Editor\Tests\Economy\AdsPolicyTests.cs" />
     <Compile Include="Assets\Scripts\Editor\EventAssetBootstrap.cs" />
     <Compile Include="Assets\Scripts\Editor\MazeGen\MazePreviewSession.cs" />
+    <Compile Include="Assets\Scripts\Editor\Tests\SceneSplitPhase2ContractTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\MazeGen\MazeGeneratorTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\MazeGen\MovementStopToStopTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\Economy\EconomyTestHarnessBase.cs" />

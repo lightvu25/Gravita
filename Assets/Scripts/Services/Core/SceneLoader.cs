@@ -147,6 +147,10 @@ public static class SceneLoader
     public static bool IsDestinationActivationForced { get; private set; }
     public static bool IsLateAbortLatched => isLateAbortLatched;
     public static bool OwnsScreenTransitionReveal => State != SceneTransitionState.Idle;
+    public static bool HasCustomBackendForTesting => !ReferenceEquals(backend, DefaultBackend);
+    public static bool CanPerformRuntimeSceneTransition => Application.isPlaying || HasCustomBackendForTesting;
+
+    public static bool CanStreamScene(string sceneName) => IsSceneValidForTransition(sceneName);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     public static void ResetStaticState()

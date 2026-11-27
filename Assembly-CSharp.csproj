@@ -188,6 +188,7 @@
     <Compile Include="Assets\ThirdParty\DOTween\Modules\DOTweenModulePhysics2D.cs" />
     <Compile Include="Assets\Scripts\Services\Ads\AdMob\GoogleMobileAdsInterstitialService.cs" />
     <Compile Include="Assets\Scripts\UI\Widgets\MissionDayTabWidget.cs" />
+    <Compile Include="Assets\Scripts\Core\PersistentRoot.cs" />
     <Compile Include="Assets\Scripts\UI\Widgets\PowerupRowWidget.cs" />
     <Compile Include="Assets\Scripts\UI\Widgets\PowerupLoadoutSlotWidget.cs" />
     <Compile Include="Assets\ThirdParty\DOTween\Modules\DOTweenModuleEPOOutline.cs" />
@@ -237,6 +238,7 @@
     <Compile Include="Assets\Scripts\Data\LootPackDefinition.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_UiFrameRateCounter.cs" />
     <Compile Include="Assets\Scripts\Audio\MusicManager.cs" />
+    <Compile Include="Assets\Scripts\Services\Core\GameplaySessionContext.cs" />
     <Compile Include="Assets\Scripts\Feedback\OverclockPostFxController.cs" />
     <Compile Include="Assets\ThirdParty\DOTween\Modules\DOTweenModulePhysics.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_TextSelector_B.cs" />

@@ -140,6 +140,9 @@ public class EventPanelUI : MonoBehaviour, IUIPanel
         if (card == null || card.EventDefinition == null)
             return;
 
+        if (SceneLoader.State != SceneTransitionState.Idle)
+            return;
+
         GameHaptics.Play(HapticEvent.UISelect);
         UIAudio.Play(UISoundType.ButtonClick);
 
@@ -161,7 +164,15 @@ public class EventPanelUI : MonoBehaviour, IUIPanel
             return;
         }
 
-        EventDetailPopupUI.ExecuteEventAction(def.BannerAction, def.CtaTargetPanel, def.CtaRunnerMode);
+        if (def.BannerAction == EventBannerActionType.StartRunnerMode && !EventService.IsEventActive(def))
+        {
+            UIAudio.Play(UISoundType.ErrorOrLocked);
+            Debug.LogError($"[EventPanelUI] Cannot launch Runner for expired event '{def.EventId}'.", this);
+            RefreshBanners();
+            return;
+        }
+
+        EventDetailPopupUI.ExecuteEventAction(def.BannerAction, def.CtaTargetPanel, def.CtaRunnerMode, originatingEvent: def);
     }
 
     private bool IsDetailPopupCloseButton(Button candidate)

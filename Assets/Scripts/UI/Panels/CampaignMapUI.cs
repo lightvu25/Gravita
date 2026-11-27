@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using TMPro;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -23,7 +22,7 @@ public class CampaignMapUI : MonoBehaviour, IUIPanel
     [SerializeField] private Button backToWorldsButton;
 
     [Header("Scene Transition")]
-    [SerializeField] private string gameplaySceneName = "GameScene";
+    [SerializeField] private string gameplaySceneName = SceneNames.Gameplay;
 
     [Header("System References")]
     [SerializeField] private LevelFlowController flowController;
@@ -345,19 +344,67 @@ public class CampaignMapUI : MonoBehaviour, IUIPanel
 
     private void StartSelectedLevel(LevelData level)
     {
-        if (level == null) return;
+        TryLaunchLevel(level);
+    }
 
-        Debug.Log($"[CampaignMapUI] Selected level: {level.LevelId}");
+    public bool TryLaunchLevel(LevelData level)
+    {
+        if (level == null)
+            return false;
 
-        if (GameSession.Instance != null)
-            GameSession.Instance.pendingLevel = level;
+        if (SceneLoader.State != SceneTransitionState.Idle)
+        {
+            Debug.LogWarning($"[CampaignMapUI] Ignored level selection '{level.LevelId}' while SceneLoader state is {SceneLoader.State}.", this);
+            return false;
+        }
 
-        if (flowController != null)
+        if (flowController == null && !SceneLoader.HasCustomBackendForTesting)
+            flowController = LevelFlowController.ResolveInstance();
+
+        bool useInSceneLaunch = flowController != null
+            && (!SceneLoader.CanPerformRuntimeSceneTransition
+                || (!SceneLoader.HasCustomBackendForTesting && !SceneLoader.CanStreamScene(SceneNames.Gameplay))
+                || string.Equals(SceneManager.GetActiveScene().name, SceneNames.Gameplay, StringComparison.Ordinal));
+
+        if (useInSceneLaunch)
+        {
+            if (level.LayoutPrefab == null)
+            {
+                Debug.LogError($"[CampaignMapUI] Cannot start level '{level.LevelId}' — LayoutPrefab is null.", this);
+                UIAudio.Play(UISoundType.ErrorOrLocked);
+                return false;
+            }
+
+            Debug.Log($"[CampaignMapUI] Selected level (in-scene): {level.LevelId}");
             flowController.StartLevel(level);
-        else if (!string.IsNullOrEmpty(gameplaySceneName) && SceneManager.GetActiveScene().name != gameplaySceneName)
-            SceneLoader.Load(gameplaySceneName);
+            RequestClose();
+            return true;
+        }
+
+        if (!GameplaySessionContext.TrySetCampaignLevel(level))
+        {
+            UIAudio.Play(UISoundType.ErrorOrLocked);
+            return false;
+        }
+
+        string targetScene = string.IsNullOrWhiteSpace(gameplaySceneName) || string.Equals(gameplaySceneName, "GameScene", StringComparison.Ordinal)
+            ? SceneNames.Gameplay
+            : gameplaySceneName;
+
+        Debug.Log($"[CampaignMapUI] Launching level '{level.LevelId}' -> {targetScene}");
+        if (!SceneLoader.TransitionTo(
+                targetScene,
+                useLoadingScene: false,
+                fadeDuration: 0.3f,
+                suppressAutoRevealOnArrival: true))
+        {
+            GameplaySessionContext.ClearLaunchRequest();
+            UIAudio.Play(UISoundType.ErrorOrLocked);
+            return false;
+        }
 
         RequestClose();
+        return true;
     }
 
     // ─────────────────────────────────────────────────────────────

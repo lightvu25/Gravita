@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class RunnerUI : MonoBehaviour, IUIPanel
@@ -195,33 +196,83 @@ public class RunnerUI : MonoBehaviour, IUIPanel
 
     private void OnStartRunClicked()
     {
+        TryStartSelectedRun();
+    }
+
+    public bool TryStartSelectedRun()
+    {
+        if (SceneLoader.State != SceneTransitionState.Idle)
+        {
+            Debug.LogWarning($"[RunnerUI] Ignored Runner start while SceneLoader state is {SceneLoader.State}.", this);
+            return false;
+        }
+
         GameHaptics.Play(HapticEvent.UISelect);
         UIAudio.Play(UISoundType.ButtonClick);
         OnStartRunRequested?.Invoke();
 
-        if (flowController == null)
-            flowController = LevelFlowController.ResolveInstance();
-        if (runnerService == null)
-            runnerService = MazeRunnerService.Instance != null
-                ? MazeRunnerService.Instance
-                : FindAnyObjectByType<MazeRunnerService>();
+        if (!SceneLoader.HasCustomBackendForTesting)
+        {
+            if (flowController == null)
+                flowController = LevelFlowController.ResolveInstance();
+            if (runnerService == null)
+                runnerService = MazeRunnerService.Instance != null
+                    ? MazeRunnerService.Instance
+                    : FindAnyObjectByType<MazeRunnerService>();
+        }
 
-        if (runnerService == null)
+        bool useInSceneLaunch = runnerService != null
+            && (!SceneLoader.CanPerformRuntimeSceneTransition
+                || (!SceneLoader.HasCustomBackendForTesting && !SceneLoader.CanStreamScene(SceneNames.Gameplay))
+                || string.Equals(SceneManager.GetActiveScene().name, SceneNames.Gameplay, StringComparison.Ordinal));
+
+        if (useInSceneLaunch)
+        {
+            if (flowController != null && flowController.CurrentState != LevelState.Idle)
+                return false;
+
+            if (runnerService.StartRun(selectedMode))
+            {
+                CloseSelfPanel();
+                return true;
+            }
+
+            return false;
+        }
+
+        if (!SceneLoader.CanPerformRuntimeSceneTransition)
         {
             Debug.LogError("[RunnerUI] Cannot start Maze Runner — MazeRunnerService reference is missing in scene.", this);
-            return;
+            return false;
         }
 
-        if (flowController != null && flowController.CurrentState != LevelState.Idle)
-            return;
-
-        if (runnerService.StartRun(selectedMode))
+        if (!GameplaySessionContext.TrySetMazeRunner(selectedMode, originatingEvent: null))
         {
-            if (UIManager.Instance != null)
-                UIManager.Instance.ClosePanelIfOpen(UIPanelType.Runner);
-            else
-                CloseRunner();
+            UIAudio.Play(UISoundType.ErrorOrLocked);
+            return false;
         }
+
+        if (!SceneLoader.TransitionTo(
+                SceneNames.Gameplay,
+                useLoadingScene: false,
+                fadeDuration: 0.3f,
+                suppressAutoRevealOnArrival: true))
+        {
+            GameplaySessionContext.ClearLaunchRequest();
+            UIAudio.Play(UISoundType.ErrorOrLocked);
+            return false;
+        }
+
+        CloseSelfPanel();
+        return true;
+    }
+
+    private void CloseSelfPanel()
+    {
+        if (UIManager.Instance != null && UIManager.Instance.IsPanelOpen(UIPanelType.Runner))
+            UIManager.Instance.ClosePanelIfOpen(UIPanelType.Runner);
+        else
+            CloseRunner();
     }
 
     private void HandleRunnerRunEnded(RunnerRunSummary _)

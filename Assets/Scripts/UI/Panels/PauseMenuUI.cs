@@ -191,8 +191,41 @@ public class PauseMenuUI : MonoBehaviour, IUIPanel
 
     public void Show()
     {
-        if (flowController != null && flowController.CurrentLevelData != null && levelTitleText != null)
-            levelTitleText.text = flowController.CurrentLevelData.DisplayName;
+        if (flowController == null)
+            flowController = LevelFlowController.ResolveInstance();
+
+        if (levelTitleText != null)
+        {
+            MazeRunnerService activeRunner = (flowController != null && flowController.ActiveRunnerService != null && flowController.ActiveRunnerService.IsRunActive)
+                ? flowController.ActiveRunnerService
+                : (MazeRunnerService.Instance != null && MazeRunnerService.Instance.IsRunActive ? MazeRunnerService.Instance : null);
+
+            if (activeRunner != null && activeRunner.ActiveSession != null)
+            {
+                RunnerSessionState session = activeRunner.ActiveSession;
+                levelTitleText.text = session.TargetRoomCount > 0
+                    ? $"MAZE RUNNER \u2022 ROOM {session.CurrentRoomNumber}/{session.TargetRoomCount}"
+                    : $"MAZE RUNNER \u2022 ROOM {session.CurrentRoomNumber}";
+            }
+            else if (flowController != null && flowController.IsEventLevelRunActive && flowController.ActiveEventDefinition != null)
+            {
+                if (flowController.CurrentLevelData != null && !string.IsNullOrEmpty(flowController.CurrentLevelData.DisplayName))
+                {
+                    levelTitleText.text = flowController.CurrentLevelData.DisplayName;
+                }
+                else
+                {
+                    GameEventDefinition evDef = flowController.ActiveEventDefinition;
+                    int stageNum = flowController.ActiveEventStageIndex + 1;
+                    int totalStages = evDef.EventLevels != null ? evDef.EventLevels.Count : 0;
+                    levelTitleText.text = $"{evDef.Title} - STAGE {stageNum}/{Mathf.Max(1, totalStages)}";
+                }
+            }
+            else if (flowController != null && flowController.CurrentLevelData != null)
+            {
+                levelTitleText.text = flowController.CurrentLevelData.DisplayName;
+            }
+        }
 
         RefreshAudioIcon();
 

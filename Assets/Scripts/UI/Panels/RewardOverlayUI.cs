@@ -50,6 +50,9 @@ public class RewardOverlayUI : MonoBehaviour
 
     private void OnEnable()
     {
+        if (GameplaySessionContext.IsStartupSuppressedByAbortedTransition)
+            return;
+
         EnsureInitialized();
 
         if (flowController != null
@@ -63,6 +66,9 @@ public class RewardOverlayUI : MonoBehaviour
 
     private void Start()
     {
+        if (GameplaySessionContext.IsStartupSuppressedByAbortedTransition)
+            return;
+
         EnsureInitialized();
     }
 
@@ -209,7 +215,18 @@ public class RewardOverlayUI : MonoBehaviour
         if (completedExit)
             AdPolicyCoordinator.TryShowPostResultTransitionInterstitial();
 
-        flowController?.ReturnToMap();
+        if (flowController == null)
+            flowController = LevelFlowController.ResolveInstance();
+
+        if (flowController != null)
+        {
+            flowController.ReturnToMap();
+        }
+        else if (SceneLoader.CanPerformRuntimeSceneTransition)
+        {
+            GameplaySessionContext.SetMenuReturn(MenuReturnDestination.Map);
+            SceneLoader.TransitionTo(SceneNames.MainMenu, useLoadingScene: false, fadeDuration: 0.3f);
+        }
     }
 
     private void HandleStateChanged(LevelState state)

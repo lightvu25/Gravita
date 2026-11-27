@@ -62,6 +62,9 @@ public class ResultPanelUI : MonoBehaviour, IUIPanel
 
     private void Start()
     {
+        if (GameplaySessionContext.IsStartupSuppressedByAbortedTransition)
+            return;
+
         EnsureInitialized();
     }
 
@@ -560,10 +563,15 @@ public class ResultPanelUI : MonoBehaviour, IUIPanel
         {
             flowController.ReturnToMap();
         }
-        else if (UIManager.Instance != null)
+        else if (UIManager.Instance != null && UIManager.Instance.IsPanelRegistered(UIPanelType.MainMenu))
         {
             UIManager.Instance.OpenPanel(UIPanelType.MainMenu);
             UIManager.Instance.ShowScreen(UIPanelType.Map);
+        }
+        else if (SceneLoader.CanPerformRuntimeSceneTransition)
+        {
+            GameplaySessionContext.SetMenuReturn(MenuReturnDestination.Map);
+            SceneLoader.TransitionTo(SceneNames.MainMenu, useLoadingScene: false, fadeDuration: 0.3f);
         }
     }
 }

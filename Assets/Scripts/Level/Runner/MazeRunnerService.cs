@@ -13,6 +13,16 @@ public class MazeRunnerService : MonoBehaviour
 {
     public static MazeRunnerService Instance { get; private set; }
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState()
+    {
+        Instance = null;
+        OnAnyRunStarted = null;
+        OnAnyRoomChanged = null;
+        OnAnyRunEnded = null;
+        OnAnyInRunCoinsChanged = null;
+    }
+
     private sealed class RoomWindowEntry
     {
         public RunnerRoomController Room;
@@ -109,6 +119,12 @@ public class MazeRunnerService : MonoBehaviour
 
     public bool StartRun(RunnerModeKind? overrideMode = null)
     {
+        if (GameplaySessionContext.IsStartupSuppressedByAbortedTransition)
+        {
+            Debug.LogWarning("[MazeRunnerService] StartRun suppressed because Gameplay startup was aborted.", this);
+            return false;
+        }
+
         ResolveSceneDependencies();
         if (modeConfig == null)
         {
@@ -172,7 +188,7 @@ public class MazeRunnerService : MonoBehaviour
         return StartRun(lastUsedMode);
     }
 
-    public void AbandonRunToMenu()
+    public void AbortActiveRunWithoutSettlement()
     {
         isInThroatTransit = false;
         if (GameInput.Instance != null)
@@ -184,6 +200,11 @@ public class MazeRunnerService : MonoBehaviour
 
         IsShowingRunnerResult = false;
         CleanupRunWorld();
+    }
+
+    public void AbandonRunToMenu()
+    {
+        AbortActiveRunWithoutSettlement();
 
         if (flowController != null)
         {

@@ -189,17 +189,17 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
 
     public void Hide()
     {
-        if (flowController != null && flowController.CurrentState != LevelState.Idle)
-        {
-            if (UIManager.Instance != null)
-            {
-                UIManager.Instance.CloseAllPopups();
-                UIManager.Instance.CloseActiveScreen();
-            }
+        if (flowController != null && flowController.CurrentState == LevelState.Idle)
+            return;
 
-            if (PanelAnimator != null) PanelAnimator.PlayOut(FinishHide);
-            else FinishHide();
+        if (UIManager.Instance != null)
+        {
+            UIManager.Instance.CloseAllPopups();
+            UIManager.Instance.CloseActiveScreen();
         }
+
+        if (PanelAnimator != null && gameObject.activeInHierarchy) PanelAnimator.PlayOut(FinishHide);
+        else FinishHide();
     }
 
     private void FinishHide() => gameObject.SetActive(false);
@@ -228,10 +228,77 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
 
         gameObject.SetActive(showMenu);
         if (showMenu)
-            SelectTab(currentTab);
+        {
+            if (!ConsumePendingMenuReturnIfAny())
+                SelectTab(currentTab);
+        }
 
         UpdateSideButtonsVisibility();
         RefreshHeader();
+    }
+
+    public bool ConsumePendingMenuReturnIfAny()
+    {
+        if (!GameplaySessionContext.TryConsumeMenuReturn(out MenuReturnRequest returnReq))
+            return false;
+
+        switch (returnReq.Destination)
+        {
+            case MenuReturnDestination.Runner:
+                SelectTab(Tab.Runner);
+                break;
+
+            case MenuReturnDestination.EventDetail:
+                SelectTab(Tab.Event);
+                GameEventDefinition targetEvent = ResolveReturningEvent(returnReq);
+                if (targetEvent != null && EventService.IsEventActive(targetEvent))
+                {
+                    EventDetailPopupUI detailPopup = UIManager.Instance?.GetPanel<EventDetailPopupUI>(UIPanelType.EventDetail);
+                    detailPopup?.BindEvent(targetEvent);
+                    if (UIManager.Instance != null && UIManager.Instance.IsPanelRegistered(UIPanelType.EventDetail))
+                        UIManager.Instance.PushPopup(UIPanelType.EventDetail);
+                    else
+                        detailPopup?.Show();
+                }
+                else
+                {
+                    UIManager.Instance?.GetPanel<EventPanelUI>(UIPanelType.Event)?.RefreshBanners();
+                }
+
+                if (returnReq.PendingEventCompletionBonus != null && !returnReq.PendingEventCompletionBonus.IsEmpty)
+                    CoinUI.TryShowRewardPopup(returnReq.PendingEventCompletionBonus, alreadyGrantedBase: true);
+                break;
+
+            default:
+                SelectTab(Tab.Map);
+                break;
+        }
+
+        UpdateSideButtonsVisibility();
+        return true;
+    }
+
+    private static GameEventDefinition ResolveReturningEvent(in MenuReturnRequest returnReq)
+    {
+        if (returnReq.ReturningEvent != null)
+            return returnReq.ReturningEvent;
+
+        if (string.IsNullOrEmpty(returnReq.ReturningEventId))
+            return null;
+
+        EventPanelUI eventPanel = UIManager.Instance?.GetPanel<EventPanelUI>(UIPanelType.Event);
+        EventDatabase eventDb = eventPanel != null ? eventPanel.EventDatabase : null;
+        if (eventDb == null || eventDb.Events == null)
+            return null;
+
+        for (int i = 0; i < eventDb.Events.Count; i++)
+        {
+            GameEventDefinition candidate = eventDb.Events[i];
+            if (candidate != null && string.Equals(candidate.EventId, returnReq.ReturningEventId, System.StringComparison.Ordinal))
+                return candidate;
+        }
+
+        return null;
     }
 
     // ─────────────────────────────────────────────────────────────
