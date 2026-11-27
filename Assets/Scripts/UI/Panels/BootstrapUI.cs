@@ -7,7 +7,6 @@ public class BootstrapUI : MonoBehaviour
 {
     [Header("Scene")]
     [SerializeField] private string nextSceneName = "GameScene";
-    [SerializeField] private bool useLoadingScene = true;
 
     [Header("Input")]
     [SerializeField] private Button tapButton;
@@ -15,6 +14,8 @@ public class BootstrapUI : MonoBehaviour
 
     [Header("Transition")]
     [SerializeField] private UIPanelAnimator panelAnimator;
+    [SerializeField] private bool useFadeTransition = true;
+    [SerializeField, Min(0f)] private float fadeOutDuration = 0.35f;
 
     private bool continuing;
     private bool buttonBound;
@@ -67,9 +68,16 @@ public class BootstrapUI : MonoBehaviour
 
     private void LoadNextScene()
     {
-        if (useLoadingScene)
-            SceneLoader.Load(nextSceneName);
+        if (string.IsNullOrEmpty(nextSceneName))
+            return;
+
+        if (useFadeTransition)
+        {
+            ScreenTransition.GetOrCreate().FadeOut(fadeOutDuration, () => SceneManager.LoadScene(nextSceneName));
+        }
         else
+        {
             SceneManager.LoadScene(nextSceneName);
+        }
     }
 }

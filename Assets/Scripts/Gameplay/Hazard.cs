@@ -57,6 +57,7 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
     private Color[] originalSpriteColors;
     private Animator hazardAnimator;
     private Rigidbody2D hazardBody;
+    private InteractionEffectPlayer interactionEffectPlayer;
     private Vector3 initialLocalPosition;
     private bool hasInitialPosition;
 
@@ -105,6 +106,7 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
 
         hazardAnimator = GetComponentInChildren<Animator>();
         hazardBody = GetComponent<Rigidbody2D>();
+        interactionEffectPlayer = GetComponent<InteractionEffectPlayer>();
 
         Collider2D col = GetComponent<Collider2D>();
         if (col != null && !col.isTrigger)
@@ -238,6 +240,7 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
     public bool BreakTrap()
     {
         if (!CanBeBrokenByBreaker) return false;
+        EnsureComponentCaches();
 
         if (IsFrozen)
             UnfreezeTarget();
@@ -245,6 +248,9 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
         Vector3 breakCenter = ResolveVisualWorldCenter();
         IsBroken = true;
         OnPlayerInteracted?.Invoke(new InteractionContext(InteractionKind.Break, breakCenter, Vector2.zero));
+
+        if (interactionEffectPlayer == null || !interactionEffectPlayer.HasConfiguredEffectFor(InteractionKind.Break))
+            PlayerImpactFeedback.SpawnFallbackBreakEffect(breakCenter, Vector2.zero);
 
         if (hazardColliders != null)
         {
@@ -256,10 +262,9 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
         }
 
         if (intactVisual != null)
-        {
             intactVisual.SetActive(false);
-        }
-        else if (hazardRenderers != null)
+
+        if (hazardRenderers != null)
         {
             for (int i = 0; i < hazardRenderers.Length; i++)
             {
@@ -268,6 +273,7 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
             }
         }
 
+        ObjectPoolManager.ReturnOrDeactivate(gameObject);
         return true;
     }
 
@@ -415,6 +421,8 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
             hazardAnimator = GetComponentInChildren<Animator>();
         if (hazardBody == null)
             hazardBody = GetComponent<Rigidbody2D>();
+        if (interactionEffectPlayer == null)
+            interactionEffectPlayer = GetComponent<InteractionEffectPlayer>();
     }
 
     /// <summary>
@@ -567,10 +575,14 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
     }
 
     /// <summary>
-    /// Restores the hazard for a level reset.
+    /// Restores the hazard for a level reset or pool reuse.
     /// </summary>
     public void ResetHazard()
     {
+        EnsureComponentCaches();
+        if (!gameObject.activeSelf)
+            gameObject.SetActive(true);
+
         ClearTimeDilation(checkOverlap: false);
         RestoreFromPlayerDeathIdleState();
         if (IsFrozen)
@@ -595,10 +607,9 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
         }
 
         if (intactVisual != null)
-        {
             intactVisual.SetActive(true);
-        }
-        else if (hazardRenderers != null)
+
+        if (hazardRenderers != null)
         {
             for (int i = 0; i < hazardRenderers.Length; i++)
             {

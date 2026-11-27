@@ -40,17 +40,13 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
     [SerializeField] private float selectedTabHeight = 180f;
     [SerializeField] private float tabScaleTweenDuration = 0.2f;
 
-    [Header("Side Buttons")]
+    [Header("Buttons")]
     [SerializeField] private Button settingButton;
     [SerializeField] private Button missionButton;
-    [SerializeField] private Button dailyRewardButton;
-    [FormerlySerializedAs("visitorButton")]
-    [SerializeField] private Button bonusButton;
     [SerializeField] private Button blindBoxButton;
-    [FormerlySerializedAs("shopButton")]
     [SerializeField] private Button achievementButton;
 
-    [Header("Optional Animation (Leave Empty for No Panel Animation)")]
+    [Header("Optional Animation")]
     [SerializeField] private UIPanelAnimator panelAnimator;
 
     private Tab currentTab = Tab.Map;
@@ -154,8 +150,6 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
         if (eventsTabButton != null) eventsTabButton.onClick.AddListener(OnEventTabClicked);
         if (settingButton != null) settingButton.onClick.AddListener(OnSettingClicked);
         if (missionButton != null) missionButton.onClick.AddListener(OnMissionClicked);
-        if (dailyRewardButton != null && dailyRewardButton != missionButton) dailyRewardButton.onClick.AddListener(OnDailyRewardClicked);
-        if (bonusButton != null) bonusButton.onClick.AddListener(OnBonusClicked);
         if (blindBoxButton != null) blindBoxButton.onClick.AddListener(OnBlindBoxClicked);
         if (achievementButton != null) achievementButton.onClick.AddListener(OnAchievementClicked);
     }
@@ -172,8 +166,6 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
         if (eventsTabButton != null) eventsTabButton.onClick.RemoveListener(OnEventTabClicked);
         if (settingButton != null) settingButton.onClick.RemoveListener(OnSettingClicked);
         if (missionButton != null) missionButton.onClick.RemoveListener(OnMissionClicked);
-        if (dailyRewardButton != null && dailyRewardButton != missionButton) dailyRewardButton.onClick.RemoveListener(OnDailyRewardClicked);
-        if (bonusButton != null) bonusButton.onClick.RemoveListener(OnBonusClicked);
         if (blindBoxButton != null) blindBoxButton.onClick.RemoveListener(OnBlindBoxClicked);
         if (achievementButton != null) achievementButton.onClick.RemoveListener(OnAchievementClicked);
     }
@@ -342,14 +334,8 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
         if (missionButton != null && missionButton != settingButton)
             missionButton.gameObject.SetActive(showSideButtons);
 
-        if (dailyRewardButton != null)
-            dailyRewardButton.gameObject.SetActive(showSideButtons);
-
         if (achievementButton != null)
             achievementButton.gameObject.SetActive(showSideButtons);
-
-        if (bonusButton != null && bonusButton != settingButton)
-            bonusButton.gameObject.SetActive(showSideButtons);
 
         if (blindBoxButton != null && blindBoxButton != settingButton)
             blindBoxButton.gameObject.SetActive(showSideButtons && BlindBoxService.CanClaimDailyBox());

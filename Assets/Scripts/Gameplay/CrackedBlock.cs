@@ -24,7 +24,8 @@ public class CrackedBlock : MonoBehaviour, ICrushable, IPlayerInteractable
     public bool IsBroken { get; private set; }
     public Vector3 LastBreakWorldPosition { get; private set; }
     public Vector2 LastBreakDirection { get; private set; }
-    public bool HasCustomBreakEffect => interactionEffectPlayer != null && interactionEffectPlayer.HasConfiguredEffects;
+    public bool HasCustomBreakEffect =>
+        interactionEffectPlayer != null && interactionEffectPlayer.HasConfiguredEffectFor(InteractionKind.Break);
 
     /// <summary>Fired when the block is smashed by a Kinetic Ram dash.</summary>
     public event Action<CrackedBlock> OnBroken;
@@ -33,15 +34,15 @@ public class CrackedBlock : MonoBehaviour, ICrushable, IPlayerInteractable
     public event Action<InteractionContext> OnPlayerInteracted;
 
     private Renderer cachedRenderer;
+    private Renderer[] allRenderers;
     private Collider2D cachedCollider;
+    private Collider2D[] allColliders;
     private InteractionEffectPlayer interactionEffectPlayer;
     private Vector2 lastImpactDirection;
 
     private void Awake()
     {
-        cachedCollider = GetComponent<Collider2D>();
-        cachedRenderer = GetComponentInChildren<Renderer>();
-        interactionEffectPlayer = GetComponent<InteractionEffectPlayer>();
+        EnsureCaches();
 
         if (cachedCollider != null && cachedCollider.isTrigger)
             Debug.LogWarning($"[CrackedBlock] '{name}': Collider2D must be solid (isTrigger = false).", this);
@@ -52,6 +53,20 @@ public class CrackedBlock : MonoBehaviour, ICrushable, IPlayerInteractable
             Debug.LogWarning($"[CrackedBlock] '{name}': GameObject was on Default layer; moving to 'Wall' layer ({wallLayer}) so PlayerMovement detects it.", this);
             gameObject.layer = wallLayer;
         }
+    }
+
+    private void EnsureCaches()
+    {
+        if (cachedCollider == null)
+            cachedCollider = GetComponent<Collider2D>();
+        if (cachedRenderer == null)
+            cachedRenderer = GetComponentInChildren<Renderer>(true);
+        if (allRenderers == null || allRenderers.Length == 0)
+            allRenderers = GetComponentsInChildren<Renderer>(true);
+        if (allColliders == null || allColliders.Length == 0)
+            allColliders = GetComponentsInChildren<Collider2D>(true);
+        if (interactionEffectPlayer == null)
+            interactionEffectPlayer = GetComponent<InteractionEffectPlayer>();
     }
 
     public bool TryCrush(PlayerMovement player)
@@ -78,10 +93,11 @@ public class CrackedBlock : MonoBehaviour, ICrushable, IPlayerInteractable
         return transform.position;
     }
 
-    /// <summary>Smashes the block: colliders disabled, visual removed.</summary>
+    /// <summary>Smashes the block: spawns break VFX, disables colliders & visuals, and returns to pool/deactivates.</summary>
     public void Break(Vector2 breakDirection = default)
     {
         if (IsBroken) return;
+        EnsureCaches();
         IsBroken = true;
 
         if (breakDirection != Vector2.zero)
@@ -92,26 +108,63 @@ public class CrackedBlock : MonoBehaviour, ICrushable, IPlayerInteractable
         LastBreakWorldPosition = breakCenter;
 
         OnPlayerInteracted?.Invoke(new InteractionContext(InteractionKind.Break, breakCenter, lastImpactDirection));
-
-        foreach (Collider2D col in GetComponentsInChildren<Collider2D>())
-            col.enabled = false;
-
-        if (intactVisual != null) intactVisual.SetActive(false);
-        else if (TryGetComponent(out Renderer r)) r.enabled = false;
-
         OnBroken?.Invoke(this);
         OnAnyBroken?.Invoke(this);
+
+        if (allColliders != null)
+        {
+            for (int i = 0; i < allColliders.Length; i++)
+            {
+                if (allColliders[i] != null)
+                    allColliders[i].enabled = false;
+            }
+        }
+
+        if (intactVisual != null)
+            intactVisual.SetActive(false);
+
+        if (allRenderers != null)
+        {
+            for (int i = 0; i < allRenderers.Length; i++)
+            {
+                if (allRenderers[i] != null)
+                    allRenderers[i].enabled = false;
+            }
+        }
+
+        ObjectPoolManager.ReturnOrDeactivate(gameObject);
     }
 
-    /// <summary>Restores the block for a level reset.</summary>
+    /// <summary>Restores the block for a level reset or pool reuse.</summary>
     public void ResetBlock()
     {
+        EnsureCaches();
         IsBroken = false;
         lastImpactDirection = Vector2.zero;
         LastBreakDirection = Vector2.zero;
-        foreach (Collider2D col in GetComponentsInChildren<Collider2D>())
-            col.enabled = true;
-        if (intactVisual != null) intactVisual.SetActive(true);
-        else if (TryGetComponent(out Renderer r)) r.enabled = true;
+
+        if (!gameObject.activeSelf)
+            gameObject.SetActive(true);
+
+        if (intactVisual != null)
+            intactVisual.SetActive(true);
+
+        if (allRenderers != null)
+        {
+            for (int i = 0; i < allRenderers.Length; i++)
+            {
+                if (allRenderers[i] != null)
+                    allRenderers[i].enabled = true;
+            }
+        }
+
+        if (allColliders != null)
+        {
+            for (int i = 0; i < allColliders.Length; i++)
+            {
+                if (allColliders[i] != null)
+                    allColliders[i].enabled = true;
+            }
+        }
     }
 }

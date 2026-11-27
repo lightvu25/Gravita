@@ -75,28 +75,34 @@ public class InteractionEffectPlayer : MonoBehaviour
     /// <summary>
     /// True if at least one non-null effect prefab is configured on this component.
     /// </summary>
-    public bool HasConfiguredEffects
+    public bool HasConfiguredEffects => HasConfiguredEffectFor(InteractionKind.Any);
+
+    /// <summary>
+    /// True if at least one non-null effect prefab applies to <paramref name="kind"/>
+    /// (via primary <c>effectPrefabs</c> or a matching <see cref="InteractionEffectEntry"/> rule).
+    /// </summary>
+    public bool HasConfiguredEffectFor(InteractionKind kind)
     {
-        get
+        if (effectPrefabs != null)
         {
-            if (effectPrefabs != null)
+            for (int i = 0; i < effectPrefabs.Count; i++)
             {
-                for (int i = 0; i < effectPrefabs.Count; i++)
-                {
-                    if (effectPrefabs[i] != null) return true;
-                }
+                if (effectPrefabs[i] != null) return true;
             }
-
-            if (rules != null)
-            {
-                for (int i = 0; i < rules.Count; i++)
-                {
-                    if (rules[i] != null && rules[i].effectPrefab != null) return true;
-                }
-            }
-
-            return false;
         }
+
+        if (rules != null)
+        {
+            for (int i = 0; i < rules.Count; i++)
+            {
+                InteractionEffectEntry rule = rules[i];
+                if (rule == null || rule.effectPrefab == null) continue;
+                if (kind == InteractionKind.Any || rule.triggerOn == InteractionKind.Any || rule.triggerOn == kind)
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

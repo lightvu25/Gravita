@@ -204,4 +204,12 @@ MonoBehaviour:
   alignToInteractionDirection: 0
   defaultAnimationStateName: 
   defaultCameraShake: 0
-  rules: []
+  rules:
+  - triggerOn: 2
+    effectPrefab: {fileID: 7559537190609695430, guid: 8733a155d3e99b841b248a62bdc75f8f, type: 3}
+    animationStateName: 
+    anchor: 0
+    customAnchor: {fileID: 0}
+    positionOffset: {x: 0, y: 0, z: 0}
+    alignToDirection: 0
+    cameraShake: 0.12

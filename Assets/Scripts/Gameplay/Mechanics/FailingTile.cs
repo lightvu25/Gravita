@@ -47,6 +47,9 @@ public class FailingTile : MazeTile, ICellInteraction, ILevelClockListener, ISwi
     public bool IsPowered => isArmed;
 
     private LevelRoot levelRoot;
+    private Collider2D entryTriggerCollider;
+    private Renderer[] allRenderers;
+    private InteractionEffectPlayer interactionEffectPlayer;
     private bool isArmed;
     private float armedAtClockTime;
     private float latestClockTime;
@@ -54,11 +57,22 @@ public class FailingTile : MazeTile, ICellInteraction, ILevelClockListener, ISwi
     protected override void Awake()
     {
         base.Awake();
-        levelRoot = GetComponentInParent<LevelRoot>();
+        EnsureCaches();
+        ApplyState(FailingTileState.Intact, force: true);
+    }
+
+    private void EnsureCaches()
+    {
+        if (levelRoot == null)
+            levelRoot = GetComponentInParent<LevelRoot>();
+        if (entryTriggerCollider == null)
+            entryTriggerCollider = GetComponent<Collider2D>();
         if (fallbackSpriteRenderer == null)
             fallbackSpriteRenderer = GetComponentInChildren<SpriteRenderer>();
-
-        ApplyState(FailingTileState.Intact, force: true);
+        if (allRenderers == null || allRenderers.Length == 0)
+            allRenderers = GetComponentsInChildren<Renderer>(true);
+        if (interactionEffectPlayer == null)
+            interactionEffectPlayer = GetComponent<InteractionEffectPlayer>();
     }
 
     public static FailingTileState EvaluateState(
@@ -160,10 +174,30 @@ public class FailingTile : MazeTile, ICellInteraction, ILevelClockListener, ISwi
 
     public override void ResetTile()
     {
+        EnsureCaches();
         IsHaltedForDeath = false;
         isArmed = false;
         armedAtClockTime = 0f;
         latestClockTime = 0f;
+
+        if (!gameObject.activeSelf)
+            gameObject.SetActive(true);
+
+        if (entryTriggerCollider != null)
+        {
+            entryTriggerCollider.isTrigger = true;
+            entryTriggerCollider.enabled = true;
+        }
+
+        if (allRenderers != null)
+        {
+            for (int i = 0; i < allRenderers.Length; i++)
+            {
+                if (allRenderers[i] != null)
+                    allRenderers[i].enabled = true;
+            }
+        }
+
         ApplyState(FailingTileState.Intact, force: true);
     }
 
@@ -172,32 +206,58 @@ public class FailingTile : MazeTile, ICellInteraction, ILevelClockListener, ISwi
         if (!force && State == next)
             return;
 
+        EnsureCaches();
         State = next;
 
         bool collapsed = next == FailingTileState.Collapsed;
         if (collapsedPitHazard != null)
+            collapsedPitHazard.gameObject.SetActive(false);
+
+        if (collapsed)
         {
-            collapsedPitHazard.gameObject.SetActive(collapsed);
-            if (collapsed)
+            Vector3 breakCenter = ResolveVisualWorldCenter();
+            RaisePlayerInteracted(InteractionKind.Break, Vector2.zero);
+
+            if (interactionEffectPlayer == null || !interactionEffectPlayer.HasConfiguredEffectFor(InteractionKind.Break))
+                PlayerImpactFeedback.SpawnFallbackBreakEffect(breakCenter, Vector2.zero);
+
+            if (intactVisual != null) intactVisual.SetActive(false);
+            if (warningVisual != null) warningVisual.SetActive(false);
+            if (collapsingVisual != null) collapsingVisual.SetActive(false);
+            if (collapsedVisual != null) collapsedVisual.SetActive(false);
+
+            if (entryTriggerCollider != null)
+                entryTriggerCollider.enabled = false;
+
+            if (allRenderers != null)
             {
-                collapsedPitHazard.ResetHazard();
-                RaisePlayerInteracted(InteractionKind.Break, Vector2.zero);
-                collapsedPitHazard.CheckOverlappingPlayer();
+                for (int i = 0; i < allRenderers.Length; i++)
+                {
+                    if (allRenderers[i] != null)
+                        allRenderers[i].enabled = false;
+                }
             }
+
+            OnStateChanged?.Invoke(next);
+            ObjectPoolManager.ReturnOrDeactivate(gameObject);
+            return;
         }
+
+        if (entryTriggerCollider != null)
+            entryTriggerCollider.enabled = true;
 
         if (intactVisual != null) intactVisual.SetActive(next == FailingTileState.Intact);
         if (warningVisual != null) warningVisual.SetActive(next == FailingTileState.Warning);
         if (collapsingVisual != null) collapsingVisual.SetActive(next == FailingTileState.Collapsing);
-        if (collapsedVisual != null) collapsedVisual.SetActive(collapsed);
+        if (collapsedVisual != null) collapsedVisual.SetActive(false);
 
         if (fallbackSpriteRenderer != null)
         {
+            fallbackSpriteRenderer.enabled = true;
             fallbackSpriteRenderer.color = next switch
             {
                 FailingTileState.Warning    => warningTint,
                 FailingTileState.Collapsing => collapsingTint,
-                FailingTileState.Collapsed  => collapsedTint,
                 _                           => intactTint,
             };
         }

@@ -1,3 +1,4 @@
+using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
@@ -13,15 +14,24 @@ public static class SceneLoader
     /// <summary>Name of the loading scene — must exist in Build Settings.</summary>
     public const string LoadingSceneName = "LoadingScene";
 
+    /// <summary>Default title/bootstrap scene loaded on initial app launch.</summary>
+    public const string BootstrapSceneName = "Bootstrap";
+
     /// <summary>Scene the LoadingScreen will load next.</summary>
-    public static string TargetScene { get; private set; } = "GameScene";
+    public static string TargetScene { get; private set; } = BootstrapSceneName;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState()
+    {
+        TargetScene = BootstrapSceneName;
+    }
 
     /// <summary>Route to <paramref name="sceneName"/> via the loading screen.</summary>
     public static void Load(string sceneName)
     {
         if (string.IsNullOrEmpty(sceneName))
         {
-            UnityEngine.Debug.LogError("[SceneLoader] Load called with an empty scene name.");
+            Debug.LogError("[SceneLoader] Load called with an empty scene name.");
             return;
         }
 

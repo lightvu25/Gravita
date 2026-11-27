@@ -320,6 +320,10 @@ public class RunnerRoomController : MonoBehaviour
         if (cracked != null)
             cracked.ResetBlock();
 
+        MazeTile mazeTile = instance.GetComponent<MazeTile>();
+        if (mazeTile != null)
+            mazeTile.ResetTile();
+
         spawnedEntities.Add(new SpawnedEntityRecord
         {
             Instance = instance,

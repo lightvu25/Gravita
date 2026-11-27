@@ -986,6 +986,61 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
         collectBtn.onClick.Invoke();
         Assert.IsFalse(coinUiGo.activeSelf);
 
+        // 3b. Multi-item Shop bundle (Starter Pack: Coins + Gems + Skin) opens all rewards simultaneously in a grid
+        var gridCoinUiGo = CreateTestGameObject("RewardPopup_Multi");
+        gridCoinUiGo.AddComponent<RectTransform>().SetParent(canvasGo.transform, false);
+        var gridCoinUi = gridCoinUiGo.AddComponent<CoinUI>();
+        var iconResultGo = CreateTestGameObject("IconResult");
+        var iconResultRt = iconResultGo.AddComponent<RectTransform>();
+        iconResultRt.SetParent(gridCoinUiGo.transform, false);
+        iconResultRt.anchorMin = new Vector2(0f, 1f);
+        iconResultRt.anchorMax = new Vector2(1f, 1f);
+        iconResultRt.anchoredPosition = new Vector2(0f, -200f);
+        iconResultRt.sizeDelta = new Vector2(0f, 100f);
+        iconResultGo.AddComponent<HorizontalLayoutGroup>();
+        var gridTxt = CreateTestText("IconText", iconResultGo.transform);
+        var gridIconGo = CreateTestGameObject("Icon");
+        gridIconGo.transform.SetParent(iconResultGo.transform, false);
+        var gridIconImg = gridIconGo.AddComponent<Image>();
+        gridIconImg.color = new Color(1f, 0.85f, 0.2f, 1f);
+        var gridCollectBtn = CreateTestButton("CollectBtn", gridCoinUiGo.transform);
+        var gridAdBtn = CreateTestButton("CollectAdBtn", gridCoinUiGo.transform);
+        SetPrivateField(gridCoinUi, "rewardIconImage", gridIconImg);
+        SetPrivateField(gridCoinUi, "coinsText", gridTxt);
+        SetPrivateField(gridCoinUi, "collectButton", gridCollectBtn);
+        SetPrivateField(gridCoinUi, "collectAdButton", gridAdBtn);
+        SetPrivateField(gridCoinUi, "coinRewardSprite", sprSquare);
+        SetPrivateField(gridCoinUi, "gemRewardSprite", sprRect);
+        InvokeLifecycleIfPresent(gridCoinUi, "Awake");
+        gridCoinUiGo.SetActive(false);
+
+        var starterPack = TrackAsset(ScriptableObject.CreateInstance<ShopItemDefinition>());
+        starterPack.Configure(
+            "shop_starter_pack_test", "Starter Pack", "", ShopItemCategory.Bundle,
+            ShopCostType.RealMoney, 0,
+            new[]
+            {
+                new RewardItem(RewardType.Coins, 500),
+                new RewardItem(RewardType.Gems, 50),
+                new RewardItem(RewardType.Cosmetic, 1, "skin_cobalt")
+            },
+            oneTime: true, itemIcon: sprRect, explicitTab: ShopTabCategory.Pack);
+        var packBundle = starterPack.CreateRewardBundle();
+        gridCoinUi.PrepareDirectReward(packBundle, alreadyGrantedBase: true, onClosedCallback: null, allowAdDouble: false, sourceShopItem: starterPack);
+        gridCoinUi.OpenCoinBonus();
+        Assert.AreEqual(3, gridCoinUi.DisplayedRewardCount);
+        Assert.AreEqual(3, gridCoinUi.ActiveRewardWidgets.Count);
+        Assert.AreEqual("500", gridCoinUi.ActiveRewardWidgets[0].AmountText.text);
+        Assert.IsTrue(gridCoinUi.ActiveRewardWidgets[0].AmountText.gameObject.activeSelf);
+        Assert.AreEqual("50", gridCoinUi.ActiveRewardWidgets[1].AmountText.text);
+        Assert.IsTrue(gridCoinUi.ActiveRewardWidgets[1].AmountText.gameObject.activeSelf);
+        Assert.IsFalse(gridCoinUi.ActiveRewardWidgets[2].IsShowingNumber);
+        Assert.IsFalse(gridCoinUi.ActiveRewardWidgets[2].AmountText.gameObject.activeSelf);
+        Assert.IsTrue(gridCoinUi.ActiveRewardWidgets[2].IconImage.enabled);
+        Assert.IsFalse(gridAdBtn.gameObject.activeSelf);
+        gridCollectBtn.onClick.Invoke();
+        Assert.IsFalse(gridCoinUiGo.activeSelf);
+
         powerPanel.SelectTab(PowerupPanelUI.PowerupTab.Skin, playSound: false);
         Assert.AreEqual(2, powerPanel.SpawnedSkinItems.Count, "Skin tab must list Default + newly bought Cobalt Core.");
         powerPanel.SpawnedSkinItems[1].Button.onClick.Invoke();

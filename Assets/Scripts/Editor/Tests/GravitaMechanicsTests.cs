@@ -157,11 +157,18 @@ public class GravitaMechanicsTests
         Assert.AreEqual(FailingTileState.Intact, tile.State);
         Assert.IsFalse(pitGo.activeSelf);
 
-        // Re-arm and complete full 0.9s -> Collapsed pit enabled
+        // Re-arm and complete full 0.9s -> Collapsed clears the tile (deactivates / returns to pool without lethal pit)
         tile.ArmNow();
         tile.OnLevelClockTick(3.0f, 1.0f);
         Assert.AreEqual(FailingTileState.Collapsed, tile.State);
-        Assert.IsTrue(pitGo.activeSelf);
+        Assert.IsFalse(pitGo.activeSelf, "Collapsed FailingTile must not leave an active lethal pit hazard.");
+        Assert.IsFalse(go.activeSelf, "Collapsed FailingTile must deactivate or return to pool.");
+
+        // Reset restores the tile cleanly for replay
+        tile.ResetTile();
+        Assert.IsTrue(go.activeSelf);
+        Assert.IsFalse(tile.IsArmed);
+        Assert.AreEqual(FailingTileState.Intact, tile.State);
     }
 
     // ─────────────────────────────────────────────────────────────

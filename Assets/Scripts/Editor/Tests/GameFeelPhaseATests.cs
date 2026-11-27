@@ -5,6 +5,8 @@ using NUnit.Framework;
 using Unity.Cinemachine;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.Tilemaps;
 
 [TestFixture]
@@ -378,6 +380,170 @@ public class GameFeelPhaseATests
         Quaternion aRot = VfxRotationUtility.ResolveRotationForPrefab(animGo, align: true, Vector2.up);
         Vector3 animatedRight = aRot * Vector3.right;
         Assert.Greater(Vector3.Dot(animatedRight.normalized, Vector3.up), 0.99f, "Animator sprite prefabs must align local +X in XY with direction.");
+    }
+
+    [Test]
+    public void OverclockPostFxController_WallImpactAndCloseCall_DoNotFlashVignetteOrPostFx()
+    {
+        BuildWallBoxArena(width: 10, height: 5);
+        PlayerMovement player = CreateTestPlayer(CellCenter(1, 2), speed: 25f);
+
+        var shakeGo = Track(new GameObject("TestShake"));
+        var shake = shakeGo.AddComponent<CinemachineCameraShake2D>();
+        InvokeLifecycleIfPresent(shake, "Awake");
+        shake.ResetCoalescingState();
+
+        var impact = player.gameObject.AddComponent<PlayerImpactFeedback>();
+        InvokeLifecycleIfPresent(impact, "Awake");
+        InvokeLifecycleIfPresent(impact, "OnEnable");
+
+        var volGo = Track(new GameObject("TestGlobalVolume"));
+        var volume = volGo.AddComponent<Volume>();
+        var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+        tempAssets.Add(profile);
+
+        var vig = profile.Add<Vignette>(overrides: true);
+        vig.color.value = Color.black;
+        vig.intensity.value = 0.2f;
+        var bloom = profile.Add<Bloom>(overrides: true);
+        bloom.intensity.value = 5f;
+        var ca = profile.Add<ChromaticAberration>(overrides: true);
+        ca.intensity.value = 0.2f;
+        volume.profile = profile;
+        tempAssets.Add(vig);
+        tempAssets.Add(bloom);
+        tempAssets.Add(ca);
+
+        var postFx = player.gameObject.AddComponent<OverclockPostFxController>();
+        SetPrivateField(postFx, "globalVolume", volume);
+        SetPrivateField(postFx, "playerMovement", player);
+        InvokeLifecycleIfPresent(postFx, "Awake");
+        InvokeLifecycleIfPresent(postFx, "OnEnable");
+
+        Assert.IsFalse(postFx.EnablePostFxSurge, "Post-FX surge flashing must be disabled by default.");
+
+        // Slide 7 tiles right into wall at KineticRam tier.
+        int frame = 100;
+        CinemachineCameraShake2D.FrameCountProvider = () => ++frame;
+        player.QueueDirection(Vector2.right);
+        for (int i = 0; i < 40; i++)
+        {
+            player.SimulateStep(Dt);
+            Physics2D.Simulate(Dt);
+            Physics2D.SyncTransforms();
+            if (i > 0 && !player.IsMoving)
+                break;
+        }
+
+        Assert.IsFalse(player.IsMoving, "Player must reach the right wall and stop.");
+        Assert.AreEqual(VelocityTier.KineticRam, player.LastImpactTier);
+        Assert.GreaterOrEqual(shake.EmittedImpulseCount, 1, "Camera shake must still fire on wall impact.");
+        Assert.AreEqual(0.2f, vig.intensity.value, 0.0001f, "Vignette intensity must not flash on wall impact.");
+        Assert.AreEqual(5f, bloom.intensity.value, 0.0001f, "Bloom intensity must remain at baseline.");
+        Assert.AreEqual(0.2f, ca.intensity.value, 0.0001f, "ChromaticAberration must remain at baseline.");
+
+        // Also invoke HandleCloseCall directly to verify close-call triggers leave Vignette unchanged.
+        MethodInfo handleCloseCall = typeof(OverclockPostFxController).GetMethod(
+            "HandleCloseCall",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.IsNotNull(handleCloseCall);
+        handleCloseCall.Invoke(postFx, new object[] { Vector3.zero });
+
+        Assert.AreEqual(0.2f, vig.intensity.value, 0.0001f, "Vignette intensity must not flash on close call.");
+        Assert.AreEqual(5f, bloom.intensity.value, 0.0001f);
+        Assert.AreEqual(0.2f, ca.intensity.value, 0.0001f);
+    }
+
+    [Test]
+    public void BreakableBlocksAndFloors_EmitBreakEvent_DeactivateWithoutDestroy_AndRestoreOnReset()
+    {
+        // 1. CrackedBlock with root SpriteRenderer + empty child assigned to intactVisual (mirrors Cracked.prefab bug)
+        var crackedGo = Track(new GameObject("TestCrackedPrefabStyle"));
+        var crackedSr = crackedGo.AddComponent<SpriteRenderer>();
+        var crackedCol = crackedGo.AddComponent<BoxCollider2D>();
+        var emptyVisual = new GameObject("Visual");
+        emptyVisual.transform.SetParent(crackedGo.transform, false);
+        var cracked = crackedGo.AddComponent<CrackedBlock>();
+        SetPrivateField(cracked, "intactVisual", emptyVisual);
+        InvokeLifecycleIfPresent(cracked, "Awake");
+
+        int crackedBreakEvents = 0;
+        cracked.OnPlayerInteracted += ctx =>
+        {
+            if (ctx.Kind == InteractionKind.Break) crackedBreakEvents++;
+        };
+
+        cracked.Break(Vector2.right);
+        Assert.AreEqual(1, crackedBreakEvents);
+        Assert.IsTrue(cracked.IsBroken);
+        Assert.IsFalse(crackedCol.enabled);
+        Assert.IsFalse(crackedSr.enabled, "Root SpriteRenderer must be hidden even when intactVisual was assigned.");
+        Assert.IsFalse(crackedGo.activeSelf, "Non-pooled CrackedBlock must deactivate safely without Destroy.");
+
+        cracked.ResetBlock();
+        Assert.IsFalse(cracked.IsBroken);
+        Assert.IsTrue(crackedGo.activeSelf);
+        Assert.IsTrue(crackedSr.enabled);
+        Assert.IsTrue(crackedCol.enabled);
+
+        // 2. BrittleFloor with pitCollider mis-wired to its own trigger BoxCollider2D (mirrors Brittle.prefab bug)
+        var brittleGo = Track(new GameObject("TestBrittlePrefabStyle"));
+        var brittleSr = brittleGo.AddComponent<SpriteRenderer>();
+        var brittleTrigger = brittleGo.AddComponent<BoxCollider2D>();
+        brittleTrigger.isTrigger = true;
+        var brittle = brittleGo.AddComponent<BrittleFloor>();
+        SetPrivateField(brittle, "pitCollider", brittleTrigger);
+        InvokeLifecycleIfPresent(brittle, "Awake");
+        Assert.IsTrue(brittleTrigger.enabled, "Trigger collider must stay enabled after Awake even if mis-wired to pitCollider.");
+
+        int brittleBreakEvents = 0;
+        brittle.OnPlayerInteracted += ctx =>
+        {
+            if (ctx.Kind == InteractionKind.Break) brittleBreakEvents++;
+        };
+
+        MethodInfo shatterMethod = typeof(BrittleFloor).GetMethod("Shatter", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.IsNotNull(shatterMethod);
+        shatterMethod.Invoke(brittle, new object[] { Vector2.up });
+
+        Assert.AreEqual(1, brittleBreakEvents);
+        Assert.IsTrue(brittle.IsShattered);
+        Assert.IsFalse(brittleTrigger.enabled);
+        Assert.IsFalse(brittleSr.enabled);
+        Assert.IsFalse(brittleGo.activeSelf, "Non-pooled BrittleFloor must deactivate after shattering (open walkable floor).");
+
+        brittle.ResetTile();
+        Assert.IsFalse(brittle.IsShattered);
+        Assert.IsTrue(brittleGo.activeSelf);
+        Assert.IsTrue(brittleSr.enabled);
+        Assert.IsTrue(brittleTrigger.enabled);
+
+        // 3. Breakable Hazard trap
+        var hazardGo = Track(new GameObject("TestBreakableTrap"));
+        var hazardSr = hazardGo.AddComponent<SpriteRenderer>();
+        var hazardCol = hazardGo.AddComponent<BoxCollider2D>();
+        hazardCol.isTrigger = true;
+        var hazard = hazardGo.AddComponent<Hazard>();
+        InvokeLifecycleIfPresent(hazard, "Awake");
+
+        int hazardBreakEvents = 0;
+        hazard.OnPlayerInteracted += ctx =>
+        {
+            if (ctx.Kind == InteractionKind.Break) hazardBreakEvents++;
+        };
+
+        Assert.IsTrue(hazard.BreakTrap());
+        Assert.AreEqual(1, hazardBreakEvents);
+        Assert.IsTrue(hazard.IsBroken);
+        Assert.IsFalse(hazardCol.enabled);
+        Assert.IsFalse(hazardSr.enabled);
+        Assert.IsFalse(hazardGo.activeSelf);
+
+        hazard.ResetHazard();
+        Assert.IsFalse(hazard.IsBroken);
+        Assert.IsTrue(hazardGo.activeSelf);
+        Assert.IsTrue(hazardSr.enabled);
+        Assert.IsTrue(hazardCol.enabled);
     }
 
     private void BuildWallBoxArena(int width, int height)

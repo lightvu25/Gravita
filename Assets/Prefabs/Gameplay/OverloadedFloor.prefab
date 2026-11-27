@@ -229,12 +229,27 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c927ea10469a0704ca14e68badbb708b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::InteractionEffectPlayer
-  effectPrefabs:
-  - {fileID: 8563723726064187730, guid: b08b2912953b57a4da0b0a1e8e76dfb8, type: 3}
+  effectPrefabs: []
   defaultAnchor: 0
   customDefaultAnchor: {fileID: 0}
   defaultOffset: {x: 0, y: 0, z: 0}
   alignToInteractionDirection: 0
   defaultAnimationStateName: 
-  defaultCameraShake: 0.12
-  rules: []
+  defaultCameraShake: 0
+  rules:
+  - triggerOn: 7
+    effectPrefab: {fileID: 8563723726064187730, guid: b08b2912953b57a4da0b0a1e8e76dfb8, type: 3}
+    animationStateName: 
+    anchor: 0
+    customAnchor: {fileID: 0}
+    positionOffset: {x: 0, y: 0, z: 0}
+    alignToDirection: 0
+    cameraShake: 0.12
+  - triggerOn: 2
+    effectPrefab: {fileID: 7559537190609695430, guid: 8733a155d3e99b841b248a62bdc75f8f, type: 3}
+    animationStateName: 
+    anchor: 0
+    customAnchor: {fileID: 0}
+    positionOffset: {x: 0, y: 0, z: 0}
+    alignToDirection: 0
+    cameraShake: 0.12

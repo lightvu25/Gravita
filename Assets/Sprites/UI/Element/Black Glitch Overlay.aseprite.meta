@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 168a25f542243864caa1a359ed98fa93
+guid: 0322d479dc1e2764da9278d0d4df9fcc
 ScriptedImporter:
   internalIDToNameTable: []
   externalObjects: {}
@@ -102,7 +102,7 @@ ScriptedImporter:
     generateIndividualEvents: 1
     generateSpriteAtlas: 1
   importFileNodeState: 1
-  platformSettingsDirtyTick: 639262785697785784
+  platformSettingsDirtyTick: 639312236825872800
   textureAssetName: 
   singleSpriteImportData:
   - name: 
@@ -127,9 +127,9 @@ ScriptedImporter:
     tessellationDetail: 0
     uvTransform: {x: 0, y: 0}
   animatedSpriteImportData:
-  - name: '!'
+  - name: Black Glitch Overlay
     originalName: 
-    pivot: {x: 0.5, y: -3.1666667}
+    pivot: {x: 0.5, y: 0}
     alignment: 9
     border: {x: 0, y: 0, z: 0, w: 0}
     customData: 
@@ -137,9 +137,9 @@ ScriptedImporter:
       serializedVersion: 2
       x: 4
       y: 4
-      width: 4
-      height: 12
-    spriteID: f24e58e2c525c804abe1f59d069928f1
+      width: 112
+      height: 80
+    spriteID: 8a75ec7a885664f43a981c6f15fb0f2a
     spriteBone: []
     spriteOutline: []
     vertices: []
@@ -153,25 +153,25 @@ ScriptedImporter:
   asepriteLayers:
   - layerIndex: 0
     uuid:
-      value0: 372029309
+      value0: 2580410046
       value1: 0
       value2: 0
       value3: 0
     guid: 0
-    name: '!'
+    name: Black Glitch Overlay
     layerFlags: 0
     layerType: 0
     blendMode: 0
     cells:
-    - name: '!'
+    - name: Black Glitch Overlay
       frameIndex: 0
       additiveSortOrder: 0
       cellRect:
-        x: 30
-        y: 38
-        width: 4
-        height: 12
-      spriteId: f24e58e2c525c804abe1f59d069928f1
+        x: 0
+        y: 0
+        width: 112
+        height: 80
+      spriteId: 8a75ec7a885664f43a981c6f15fb0f2a
     linkedCells: []
     tileCells: []
     tileSetIndex: 0
@@ -229,5 +229,5 @@ ScriptedImporter:
   generatePhysicsShape: 0
   secondarySpriteTextures: []
   spritePackingTag: 
-  canvasSize: {x: 64, y: 64}
-  previousTextureSize: {x: 16, y: 32}
+  canvasSize: {x: 112, y: 80}
+  previousTextureSize: {x: 128, y: 128}

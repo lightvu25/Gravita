@@ -25,10 +25,19 @@ public class CoinUI : MonoBehaviour, IUIPanel
     [SerializeField] private Sprite gemRewardSprite;
     [SerializeField] private PowerUpData[] powerUpAssets;
 
+    [Header("Multi-Reward List (Optional)")]
+    [Tooltip("Optional container (Horizontal/Vertical/GridLayoutGroup or ScrollView Content) for spawning all rewards at once. Leave empty to auto-clone IconResult into a centered grid.")]
+    [SerializeField] private Transform rewardListContainer;
+    [Tooltip("Optional prefab with RewardItemWidget (or Image + TMP_Text) spawned inside rewardListContainer.")]
+    [SerializeField] private GameObject rewardItemPrefab;
+    [SerializeField, Min(120f)] private float fallbackColumnSpacing = 360f;
+    [SerializeField, Min(60f)] private float fallbackRowSpacing = 120f;
+    [SerializeField, Min(1)] private int fallbackMaxColumns = 2;
+
     [Header("Optional Animation (Leave Empty for No Panel Animation)")]
     [SerializeField] private UIPanelAnimator panelAnimator;
 
-    private struct RewardDisplayStep
+    private struct RewardDisplayEntry
     {
         public RewardType Type;
         public int BaseAmount;
@@ -52,38 +61,92 @@ public class CoinUI : MonoBehaviour, IUIPanel
     private bool hasDoubledInCurrentSession;
     private int displayedCoinValue;
     private bool allowDirectRewardAdDouble = true;
-    private readonly List<RewardDisplayStep> directSteps = new List<RewardDisplayStep>();
-    private int currentDirectStepIndex;
+
+    private readonly List<RewardDisplayEntry> directEntries = new List<RewardDisplayEntry>();
+    private readonly List<RewardItemWidget> customListPool = new List<RewardItemWidget>();
+    private readonly List<RewardItemWidget> fallbackClonePool = new List<RewardItemWidget>();
+    private readonly List<RewardItemWidget> activeDisplayedItems = new List<RewardItemWidget>();
+    private int displayedEntryCount;
+
     private Color initialCoinIconColor = Color.white;
     private bool initialIconColorCaptured;
+    private RectTransform legacyTemplateRow;
+    private bool legacyTemplateCaptured;
+    private Vector2 legacyAnchorMin;
+    private Vector2 legacyAnchorMax;
+    private Vector2 legacyPivot;
+    private Vector2 legacyAnchoredPos;
+    private Vector2 legacySizeDelta;
 
     public bool IsDirectRewardMode => isDirectRewardMode;
     public bool HasDoubledInCurrentSession => hasDoubledInCurrentSession;
     public int DisplayedCoinValue => displayedCoinValue;
-    public int RemainingDirectStepCount =>
-        isDirectRewardMode && directSteps.Count > 0
-            ? Mathf.Max(0, directSteps.Count - 1 - currentDirectStepIndex)
-            : 0;
+    public int DisplayedRewardCount => Mathf.Max(activeDisplayedItems.Count, displayedEntryCount);
+    public IReadOnlyList<RewardItemWidget> ActiveRewardWidgets => activeDisplayedItems;
 
     private void Awake()
     {
-        CaptureInitialIconColor();
+        CaptureInitialVisualState();
         ResolveReferences();
         BindButtons();
     }
 
-    private void CaptureInitialIconColor()
+    private void CaptureInitialVisualState()
     {
         if (!initialIconColorCaptured && rewardIconImage != null)
         {
             initialCoinIconColor = rewardIconImage.color;
             initialIconColorCaptured = true;
         }
+
+        if (legacyTemplateCaptured)
+            return;
+
+        RectTransform candidate = null;
+        if (rewardIconImage != null && coinsText != null
+            && rewardIconImage.transform.parent == coinsText.transform.parent
+            && rewardIconImage.transform.parent != transform)
+        {
+            candidate = rewardIconImage.transform.parent as RectTransform;
+        }
+        else if (rewardIconImage != null && rewardIconImage.transform.parent != null && rewardIconImage.transform.parent != transform)
+        {
+            candidate = rewardIconImage.transform.parent as RectTransform;
+        }
+        else if (coinsText != null && coinsText.transform.parent != null && coinsText.transform.parent != transform)
+        {
+            candidate = coinsText.transform.parent as RectTransform;
+        }
+
+        if (candidate != null)
+        {
+            legacyTemplateRow = candidate;
+            legacyAnchorMin = candidate.anchorMin;
+            legacyAnchorMax = candidate.anchorMax;
+            legacyPivot = candidate.pivot;
+            legacyAnchoredPos = candidate.anchoredPosition;
+            legacySizeDelta = candidate.sizeDelta;
+            legacyTemplateCaptured = true;
+        }
+    }
+
+    private void RestoreLegacyTemplateRow()
+    {
+        if (!legacyTemplateCaptured || legacyTemplateRow == null)
+            return;
+
+        legacyTemplateRow.DOKill();
+        legacyTemplateRow.anchorMin = legacyAnchorMin;
+        legacyTemplateRow.anchorMax = legacyAnchorMax;
+        legacyTemplateRow.pivot = legacyPivot;
+        legacyTemplateRow.anchoredPosition = legacyAnchoredPos;
+        legacyTemplateRow.sizeDelta = legacySizeDelta;
+        legacyTemplateRow.localScale = Vector3.one;
     }
 
     private void OnEnable()
     {
-        CaptureInitialIconColor();
+        CaptureInitialVisualState();
         ResolveReferences();
         BindButtons();
         Subscribe();
@@ -107,14 +170,37 @@ public class CoinUI : MonoBehaviour, IUIPanel
 
     private void KillPopupTweens()
     {
-        if (rewardIconImage == null)
-            return;
+        if (legacyTemplateRow != null)
+        {
+            legacyTemplateRow.DOKill();
+            legacyTemplateRow.localScale = Vector3.one;
+        }
+        else if (rewardIconImage != null)
+        {
+            Transform target = rewardIconImage.transform.parent != null
+                ? rewardIconImage.transform.parent
+                : rewardIconImage.transform;
+            target.DOKill();
+            target.localScale = Vector3.one;
+        }
 
-        Transform target = rewardIconImage.transform.parent != null
-            ? rewardIconImage.transform.parent
-            : rewardIconImage.transform;
-        target.DOKill();
-        target.localScale = Vector3.one;
+        for (int i = 0; i < customListPool.Count; i++)
+        {
+            if (customListPool[i] != null)
+                customListPool[i].KillTweens();
+        }
+
+        for (int i = 0; i < fallbackClonePool.Count; i++)
+        {
+            if (fallbackClonePool[i] != null)
+                fallbackClonePool[i].KillTweens();
+        }
+
+        for (int i = 0; i < activeDisplayedItems.Count; i++)
+        {
+            if (activeDisplayedItems[i] != null)
+                activeDisplayedItems[i].KillTweens();
+        }
     }
 
     public void Show() => OpenCoinBonus();
@@ -134,8 +220,8 @@ public class CoinUI : MonoBehaviour, IUIPanel
     }
 
     /// <summary>
-    /// Opens the <see cref="CoinUI"/> popup (<see cref="UIPanelType.CoinBonus"/>) to display any
-    /// reward bundle sequentially and invokes <paramref name="onClosedCallback"/> when finished.
+    /// Opens the <see cref="CoinUI"/> popup (<see cref="UIPanelType.CoinBonus"/>) to display all
+    /// reward entries simultaneously and invokes <paramref name="onClosedCallback"/> when finished.
     /// </summary>
     public static bool TryShowRewardPopup(
         RewardBundle bundle,
@@ -156,7 +242,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
     }
 
     /// <summary>
-    /// Opens <see cref="CoinUI"/> immediately after a Shop purchase with sequential steps and Ad-double disabled.
+    /// Opens <see cref="CoinUI"/> immediately after a Shop purchase showing all rewards simultaneously with Ad-double disabled.
     /// </summary>
     public static bool TryShowShopPurchaseReward(
         ShopItemDefinition shopItem,
@@ -230,7 +316,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
         bool allowAdDouble = true,
         ShopItemDefinition sourceShopItem = null)
     {
-        CaptureInitialIconColor();
+        CaptureInitialVisualState();
         isDirectRewardMode = true;
         directRewardBundle = CloneBundle(bundle);
         directRewardBaseCoins = directRewardBundle != null ? directRewardBundle.CoinCount : 0;
@@ -240,13 +326,12 @@ public class CoinUI : MonoBehaviour, IUIPanel
         hasDoubledInCurrentSession = false;
         displayedCoinValue = 0;
         isWaitingForAd = false;
-        currentDirectStepIndex = 0;
-        BuildDirectSteps(directRewardBundle, sourceShopItem);
+        BuildDirectEntries(directRewardBundle, sourceShopItem);
     }
 
     public void OpenCoinBonus()
     {
-        CaptureInitialIconColor();
+        CaptureInitialVisualState();
         ResolveReferences();
         BindButtons();
         isWaitingForAd = false;
@@ -265,8 +350,8 @@ public class CoinUI : MonoBehaviour, IUIPanel
         isWaitingForAd = false;
         isDirectRewardMode = false;
         directRewardBundle = null;
-        directSteps.Clear();
-        currentDirectStepIndex = 0;
+        directEntries.Clear();
+        displayedEntryCount = 0;
         allowDirectRewardAdDouble = true;
         hasDoubledInCurrentSession = false;
 
@@ -278,6 +363,11 @@ public class CoinUI : MonoBehaviour, IUIPanel
 
     private void FinishCloseCoinBonus()
     {
+        DeactivatePool(customListPool);
+        DeactivatePool(fallbackClonePool);
+        activeDisplayedItems.Clear();
+        RestoreLegacyTemplateRow();
+
         gameObject.SetActive(false);
         Action callback = pendingOnClosedCallback;
         pendingOnClosedCallback = null;
@@ -340,6 +430,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
 
     public void RefreshUI(bool animateCurrency)
     {
+        CaptureInitialVisualState();
         ResolveReferences();
 
         if (isDirectRewardMode)
@@ -364,6 +455,21 @@ public class CoinUI : MonoBehaviour, IUIPanel
             return;
         }
 
+        // Daily Coin Bonus mode: show single Coin row
+        DeactivatePool(customListPool);
+        DeactivatePool(fallbackClonePool);
+        activeDisplayedItems.Clear();
+        displayedEntryCount = 1;
+
+        if (rewardListContainer != null && rewardListContainer != legacyTemplateRow)
+            rewardListContainer.gameObject.SetActive(false);
+
+        if (legacyTemplateRow != null)
+        {
+            legacyTemplateRow.gameObject.SetActive(true);
+            RestoreLegacyTemplateRow();
+        }
+
         if (coinsText != null)
             coinsText.gameObject.SetActive(true);
 
@@ -385,6 +491,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
             if (collectAdButton != null)
                 collectAdButton.gameObject.SetActive(false);
 
+            RebuildRewardResultLayout();
             return;
         }
 
@@ -397,6 +504,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
                 collectButtonLabel.text = "UNAVAILABLE";
             if (collectAdButton != null)
                 collectAdButton.gameObject.SetActive(false);
+            RebuildRewardResultLayout();
             return;
         }
 
@@ -432,6 +540,8 @@ public class CoinUI : MonoBehaviour, IUIPanel
             collectAdButton.gameObject.SetActive(adAvailable);
             collectAdButton.interactable = adAvailable && !isWaitingForAd;
         }
+
+        RebuildRewardResultLayout();
     }
 
     private void SetDisplayedCoins(int targetCoins, bool animate)
@@ -453,16 +563,6 @@ public class CoinUI : MonoBehaviour, IUIPanel
         if (isDirectRewardMode || hasDoubledInCurrentSession)
         {
             EnsurePendingDirectBaseRewardGranted();
-
-            if (isDirectRewardMode && currentDirectStepIndex + 1 < directSteps.Count)
-            {
-                currentDirectStepIndex++;
-                UIAudio.Play(UISoundType.RewardClaim);
-                RefreshUI(animateCurrency: true);
-                PlayStepTransitionPunch();
-                return;
-            }
-
             UIAudio.Play(UISoundType.RewardClaim);
             CloseThroughManagerOrSelf();
             return;
@@ -523,6 +623,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
                             hasDoubledInCurrentSession = true;
                             UIAudio.Play(UISoundType.RewardClaim);
                             RefreshUI(animateCurrency: true);
+                            PlayAllItemsPunchScale();
                         }
                         else
                         {
@@ -545,6 +646,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
                             hasDoubledInCurrentSession = true;
                             UIAudio.Play(UISoundType.RewardClaim);
                             RefreshUI(animateCurrency: true);
+                            PlayAllItemsPunchScale();
                         }
                         else
                         {
@@ -562,6 +664,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
                 hasDoubledInCurrentSession = true;
                 UIAudio.Play(UISoundType.RewardClaim);
                 RefreshUI(animateCurrency: true);
+                PlayAllItemsPunchScale();
             }
             return;
         }
@@ -583,6 +686,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
                 displayedCoinValue = baseBonus * 2;
                 UIAudio.Play(UISoundType.RewardClaim);
                 RefreshUI(animateCurrency: true);
+                PlayAllItemsPunchScale();
             }
             else
             {
@@ -659,18 +763,18 @@ public class CoinUI : MonoBehaviour, IUIPanel
                || adService.IsAdAvailable(RewardedAdPlacement.LevelClearCoinDoubler);
     }
 
-    private void BuildDirectSteps(RewardBundle bundle, ShopItemDefinition sourceShopItem)
+    private void BuildDirectEntries(RewardBundle bundle, ShopItemDefinition sourceShopItem)
     {
-        directSteps.Clear();
+        directEntries.Clear();
 
         if (bundle != null && !bundle.IsEmpty)
         {
             IReadOnlyList<RewardItem> items = bundle.Items;
             int totalCoins = 0;
             int totalGems = 0;
-            int coinStepIdx = -1;
-            int gemStepIdx = -1;
-            var powerStepIdxById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            int coinEntryIdx = -1;
+            int gemEntryIdx = -1;
+            var powerEntryIdxById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var addedCosmetics = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             for (int i = 0; i < items.Count; i++)
@@ -681,10 +785,10 @@ public class CoinUI : MonoBehaviour, IUIPanel
                     case RewardType.Coins:
                         if (item.Amount <= 0) break;
                         totalCoins += item.Amount;
-                        if (coinStepIdx < 0)
+                        if (coinEntryIdx < 0)
                         {
-                            coinStepIdx = directSteps.Count;
-                            directSteps.Add(new RewardDisplayStep
+                            coinEntryIdx = directEntries.Count;
+                            directEntries.Add(new RewardDisplayEntry
                             {
                                 Type = RewardType.Coins,
                                 BaseAmount = totalCoins,
@@ -695,19 +799,19 @@ public class CoinUI : MonoBehaviour, IUIPanel
                         }
                         else
                         {
-                            RewardDisplayStep updated = directSteps[coinStepIdx];
+                            RewardDisplayEntry updated = directEntries[coinEntryIdx];
                             updated.BaseAmount = totalCoins;
-                            directSteps[coinStepIdx] = updated;
+                            directEntries[coinEntryIdx] = updated;
                         }
                         break;
 
                     case RewardType.Gems:
                         if (item.Amount <= 0) break;
                         totalGems += item.Amount;
-                        if (gemStepIdx < 0)
+                        if (gemEntryIdx < 0)
                         {
-                            gemStepIdx = directSteps.Count;
-                            directSteps.Add(new RewardDisplayStep
+                            gemEntryIdx = directEntries.Count;
+                            directEntries.Add(new RewardDisplayEntry
                             {
                                 Type = RewardType.Gems,
                                 BaseAmount = totalGems,
@@ -718,25 +822,25 @@ public class CoinUI : MonoBehaviour, IUIPanel
                         }
                         else
                         {
-                            RewardDisplayStep updated = directSteps[gemStepIdx];
+                            RewardDisplayEntry updated = directEntries[gemEntryIdx];
                             updated.BaseAmount = totalGems;
-                            directSteps[gemStepIdx] = updated;
+                            directEntries[gemEntryIdx] = updated;
                         }
                         break;
 
                     case RewardType.PowerUp:
                         if (item.Amount <= 0 || string.IsNullOrEmpty(item.ItemId)) break;
-                        if (powerStepIdxById.TryGetValue(item.ItemId, out int existingPowerIdx))
+                        if (powerEntryIdxById.TryGetValue(item.ItemId, out int existingPowerIdx))
                         {
-                            RewardDisplayStep updated = directSteps[existingPowerIdx];
+                            RewardDisplayEntry updated = directEntries[existingPowerIdx];
                             updated.BaseAmount += item.Amount;
-                            directSteps[existingPowerIdx] = updated;
+                            directEntries[existingPowerIdx] = updated;
                         }
                         else
                         {
                             ResolvePowerUpVisuals(item.ItemId, out _, out Sprite powerIcon);
-                            powerStepIdxById[item.ItemId] = directSteps.Count;
-                            directSteps.Add(new RewardDisplayStep
+                            powerEntryIdxById[item.ItemId] = directEntries.Count;
+                            directEntries.Add(new RewardDisplayEntry
                             {
                                 Type = RewardType.PowerUp,
                                 BaseAmount = item.Amount,
@@ -755,7 +859,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
                             ? skinDef.Icon
                             : (sourceShopItem != null ? sourceShopItem.Icon : null);
                         Color skinTint = skinDef != null ? skinDef.PlayerTint : Color.white;
-                        directSteps.Add(new RewardDisplayStep
+                        directEntries.Add(new RewardDisplayEntry
                         {
                             Type = RewardType.Cosmetic,
                             BaseAmount = 1,
@@ -769,9 +873,9 @@ public class CoinUI : MonoBehaviour, IUIPanel
             }
         }
 
-        if (directSteps.Count == 0 && sourceShopItem != null && sourceShopItem.Icon != null)
+        if (directEntries.Count == 0 && sourceShopItem != null && sourceShopItem.Icon != null)
         {
-            directSteps.Add(new RewardDisplayStep
+            directEntries.Add(new RewardDisplayEntry
             {
                 Type = RewardType.Coins,
                 BaseAmount = 0,
@@ -781,9 +885,9 @@ public class CoinUI : MonoBehaviour, IUIPanel
                 ShowNumber = false
             });
         }
-        else if (directSteps.Count == 0 && directRewardBaseCoins > 0)
+        else if (directEntries.Count == 0 && directRewardBaseCoins > 0)
         {
-            directSteps.Add(new RewardDisplayStep
+            directEntries.Add(new RewardDisplayEntry
             {
                 Type = RewardType.Coins,
                 BaseAmount = directRewardBaseCoins,
@@ -796,48 +900,337 @@ public class CoinUI : MonoBehaviour, IUIPanel
 
     private void RefreshDirectRewardDisplay(bool animateCurrency)
     {
+        activeDisplayedItems.Clear();
         int factor = hasDoubledInCurrentSession ? 2 : 1;
 
-        if (directSteps.Count > 0)
+        if (directEntries.Count == 0 && directRewardBaseCoins > 0)
         {
-            int safeIndex = Mathf.Clamp(currentDirectStepIndex, 0, directSteps.Count - 1);
-            RewardDisplayStep step = directSteps[safeIndex];
+            directEntries.Add(new RewardDisplayEntry
+            {
+                Type = RewardType.Coins,
+                BaseAmount = directRewardBaseCoins,
+                Sprite = coinRewardSprite,
+                Tint = initialCoinIconColor,
+                ShowNumber = true
+            });
+        }
 
-            ApplyRewardIcon(step.Sprite, step.Tint);
+        displayedEntryCount = directEntries.Count;
 
+        if (rewardListContainer != null && rewardItemPrefab != null)
+        {
+            RenderInCustomListContainer(factor, animateCurrency);
+        }
+        else
+        {
+            RenderInFallbackLayout(factor, animateCurrency);
+        }
+
+        if (directRewardBaseCoins > 0)
+            displayedCoinValue = directRewardBaseCoins * factor;
+        else if (directEntries.Count > 0 && directEntries[0].ShowNumber)
+            displayedCoinValue = directEntries[0].BaseAmount * factor;
+        else
+            displayedCoinValue = 0;
+    }
+
+    private void RenderInCustomListContainer(int factor, bool animateCurrency)
+    {
+        DeactivatePool(fallbackClonePool);
+
+        if (legacyTemplateRow != null && legacyTemplateRow != rewardListContainer)
+        {
+            legacyTemplateRow.gameObject.SetActive(false);
+        }
+        else if (legacyTemplateRow == null)
+        {
+            if (coinsText != null && !coinsText.transform.IsChildOf(rewardListContainer))
+                coinsText.gameObject.SetActive(false);
+            if (rewardIconImage != null && !rewardIconImage.transform.IsChildOf(rewardListContainer))
+                rewardIconImage.enabled = false;
+        }
+
+        rewardListContainer.gameObject.SetActive(true);
+        DeactivateNonPooledChildren(rewardListContainer, customListPool);
+
+        for (int i = 0; i < directEntries.Count; i++)
+        {
+            RewardDisplayEntry entry = directEntries[i];
+            RewardItemWidget widget = GetOrCreatePooledCustomWidget(i);
+            widget.gameObject.SetActive(true);
+            widget.transform.SetSiblingIndex(i);
+            widget.Setup(entry.Type, entry.Sprite, entry.Tint, entry.BaseAmount * factor, entry.ShowNumber, animateCurrency);
+            activeDisplayedItems.Add(widget);
+        }
+
+        for (int i = directEntries.Count; i < customListPool.Count; i++)
+        {
+            if (customListPool[i] != null)
+                customListPool[i].gameObject.SetActive(false);
+        }
+
+        if (rewardListContainer is RectTransform listRt)
+            LayoutRebuilder.ForceRebuildLayoutImmediate(listRt);
+    }
+
+    private void RenderInFallbackLayout(int factor, bool animateCurrency)
+    {
+        DeactivatePool(customListPool);
+
+        if (directEntries.Count == 0)
+        {
+            DeactivatePool(fallbackClonePool);
+            if (legacyTemplateRow != null)
+            {
+                legacyTemplateRow.gameObject.SetActive(true);
+                RestoreLegacyTemplateRow();
+            }
             if (coinsText != null)
-                coinsText.gameObject.SetActive(step.ShowNumber);
-
-            if (step.ShowNumber)
-            {
-                int displayValue = step.BaseAmount * factor;
-                displayedCoinValue = displayValue;
-
-                if (step.Type == RewardType.Coins)
-                {
-                    CurrencyUI.Set(coinsText, displayValue, animateCurrency);
-                }
-                else if (coinsText != null)
-                {
-                    coinsText.text = displayValue.ToString();
-                }
-            }
-            else
-            {
-                displayedCoinValue = 0;
-                if (coinsText != null)
-                    coinsText.text = string.Empty;
-            }
-
+                coinsText.gameObject.SetActive(true);
+            ApplyRewardIcon(coinRewardSprite, initialCoinIconColor);
+            SetDisplayedCoins(0, animateCurrency);
             RebuildRewardResultLayout();
             return;
         }
 
+        if (legacyTemplateRow != null)
+        {
+            legacyTemplateRow.gameObject.SetActive(true);
+            if (directEntries.Count == 1)
+                RestoreLegacyTemplateRow();
+
+            RewardItemWidget primaryWidget = EnsureBoundLegacyWidget();
+            RewardDisplayEntry first = directEntries[0];
+            primaryWidget.Setup(first.Type, first.Sprite, first.Tint, first.BaseAmount * factor, first.ShowNumber, animateCurrency);
+            activeDisplayedItems.Add(primaryWidget);
+
+            if (directEntries.Count == 1)
+            {
+                DeactivatePool(fallbackClonePool);
+                RebuildRewardResultLayout();
+                return;
+            }
+
+            int baseSiblingIndex = legacyTemplateRow.GetSiblingIndex();
+            Transform cloneParent = legacyTemplateRow.parent != null ? legacyTemplateRow.parent : transform;
+
+            for (int i = 1; i < directEntries.Count; i++)
+            {
+                RewardDisplayEntry entry = directEntries[i];
+                RewardItemWidget cloneWidget = GetOrCreatePooledFallbackClone(i - 1, cloneParent, fromLegacyRow: true);
+                cloneWidget.gameObject.SetActive(true);
+                cloneWidget.transform.SetSiblingIndex(baseSiblingIndex + i);
+                cloneWidget.Setup(entry.Type, entry.Sprite, entry.Tint, entry.BaseAmount * factor, entry.ShowNumber, animateCurrency);
+                activeDisplayedItems.Add(cloneWidget);
+            }
+
+            for (int i = directEntries.Count - 1; i < fallbackClonePool.Count; i++)
+            {
+                if (fallbackClonePool[i] != null)
+                    fallbackClonePool[i].gameObject.SetActive(false);
+            }
+
+            ArrangeGridRowsCentered(activeDisplayedItems);
+            return;
+        }
+
+        // Headless fallback (tests or bare hierarchies where IconText/RewardIcon sit directly on RewardPopup)
+        RewardDisplayEntry head = directEntries[0];
+        ApplyRewardIcon(head.Sprite, head.Tint);
+
         if (coinsText != null)
-            coinsText.gameObject.SetActive(true);
-        ApplyRewardIcon(coinRewardSprite, initialCoinIconColor);
-        SetDisplayedCoins(directRewardBaseCoins * factor, animateCurrency);
+        {
+            coinsText.gameObject.SetActive(head.ShowNumber);
+            if (head.ShowNumber)
+            {
+                int val = head.BaseAmount * factor;
+                if (head.Type == RewardType.Coins)
+                    CurrencyUI.Set(coinsText, val, animateCurrency);
+                else
+                    coinsText.text = val.ToString();
+            }
+            else
+            {
+                coinsText.text = string.Empty;
+            }
+        }
+
+        if (directEntries.Count > 1)
+        {
+            RewardItemWidget headWidget = EnsureHeadlessSlotZeroWidget();
+            headWidget.BindReferences(rewardIconImage, coinsText);
+            headWidget.Setup(head.Type, head.Sprite, head.Tint, head.BaseAmount * factor, head.ShowNumber, animateCurrency);
+            activeDisplayedItems.Add(headWidget);
+
+            for (int i = 1; i < directEntries.Count; i++)
+            {
+                RewardDisplayEntry entry = directEntries[i];
+                RewardItemWidget extraWidget = GetOrCreatePooledFallbackClone(i - 1, transform, fromLegacyRow: false);
+                extraWidget.gameObject.SetActive(true);
+                extraWidget.Setup(entry.Type, entry.Sprite, entry.Tint, entry.BaseAmount * factor, entry.ShowNumber, animateCurrency);
+                activeDisplayedItems.Add(extraWidget);
+            }
+
+            for (int i = directEntries.Count - 1; i < fallbackClonePool.Count; i++)
+            {
+                if (fallbackClonePool[i] != null)
+                    fallbackClonePool[i].gameObject.SetActive(false);
+            }
+        }
+        else
+        {
+            DeactivatePool(fallbackClonePool);
+            RewardItemWidget headWidget = EnsureHeadlessSlotZeroWidget();
+            if (headWidget != null)
+            {
+                headWidget.BindReferences(rewardIconImage, coinsText);
+                headWidget.Setup(head.Type, head.Sprite, head.Tint, head.BaseAmount * factor, head.ShowNumber, animateCurrency);
+                activeDisplayedItems.Add(headWidget);
+            }
+        }
+
         RebuildRewardResultLayout();
+    }
+
+    private void ArrangeGridRowsCentered(List<RewardItemWidget> items)
+    {
+        if (items == null || items.Count == 0 || !legacyTemplateCaptured)
+            return;
+
+        int count = items.Count;
+        int maxCols = Mathf.Max(1, fallbackMaxColumns);
+        int rowCount = Mathf.CeilToInt((float)count / maxCols);
+        float rowStep = rowCount >= 3 ? Mathf.Min(fallbackRowSpacing, 105f) : fallbackRowSpacing;
+        float colWidth = Mathf.Max(200f, fallbackColumnSpacing - 20f);
+
+        for (int idx = 0; idx < count; idx++)
+        {
+            RewardItemWidget item = items[idx];
+            if (item == null || !(item.transform is RectTransform rt))
+                continue;
+
+            int row = idx / maxCols;
+            int col = idx % maxCols;
+            int itemsInRow = (row == rowCount - 1) ? (count - row * maxCols) : maxCols;
+
+            float xOffset = (col - (itemsInRow - 1) * 0.5f) * fallbackColumnSpacing;
+            float yOffset = ((rowCount - 1) * 0.5f - row) * rowStep;
+
+            rt.localScale = Vector3.one;
+            rt.anchorMin = new Vector2(0.5f, legacyAnchorMin.y);
+            rt.anchorMax = new Vector2(0.5f, legacyAnchorMax.y);
+            rt.pivot = new Vector2(0.5f, legacyPivot.y);
+            rt.sizeDelta = new Vector2(colWidth, legacySizeDelta.y);
+            rt.anchoredPosition = new Vector2(legacyAnchoredPos.x + xOffset, legacyAnchoredPos.y + yOffset);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(rt);
+        }
+    }
+
+    private RewardItemWidget EnsureBoundLegacyWidget()
+    {
+        if (!legacyTemplateRow.TryGetComponent(out RewardItemWidget widget))
+            widget = legacyTemplateRow.gameObject.AddComponent<RewardItemWidget>();
+
+        widget.BindReferences(rewardIconImage, coinsText);
+        return widget;
+    }
+
+    private RewardItemWidget EnsureHeadlessSlotZeroWidget()
+    {
+        GameObject host = coinsText != null ? coinsText.gameObject : (rewardIconImage != null ? rewardIconImage.gameObject : null);
+        if (host == null)
+            return null;
+
+        if (!host.TryGetComponent(out RewardItemWidget widget))
+            widget = host.AddComponent<RewardItemWidget>();
+
+        return widget;
+    }
+
+    private RewardItemWidget GetOrCreatePooledCustomWidget(int index)
+    {
+        while (customListPool.Count <= index)
+        {
+            GameObject go = Instantiate(rewardItemPrefab, rewardListContainer, false);
+            if (!go.TryGetComponent(out RewardItemWidget widget))
+                widget = go.AddComponent<RewardItemWidget>();
+            widget.EnsureReferences();
+            customListPool.Add(widget);
+        }
+
+        return customListPool[index];
+    }
+
+    private RewardItemWidget GetOrCreatePooledFallbackClone(int index, Transform parent, bool fromLegacyRow)
+    {
+        while (fallbackClonePool.Count <= index)
+        {
+            GameObject clone;
+            Image cloneIcon;
+            TMP_Text cloneText;
+
+            if (fromLegacyRow && legacyTemplateRow != null)
+            {
+                clone = Instantiate(legacyTemplateRow.gameObject, parent, false);
+                clone.name = $"{legacyTemplateRow.name}_Item_{index + 2}";
+                cloneIcon = clone.GetComponentInChildren<Image>(true);
+                cloneText = clone.GetComponentInChildren<TMP_Text>(true);
+            }
+            else if (coinsText != null)
+            {
+                clone = Instantiate(coinsText.gameObject, parent, false);
+                clone.name = $"RewardItem_{index + 2}";
+                cloneText = clone.GetComponent<TMP_Text>();
+                cloneIcon = null;
+            }
+            else
+            {
+                clone = new GameObject($"RewardItem_{index + 2}", typeof(RectTransform));
+                clone.transform.SetParent(parent, false);
+                cloneIcon = null;
+                cloneText = clone.AddComponent<TextMeshProUGUI>();
+            }
+
+            if (!clone.TryGetComponent(out RewardItemWidget widget))
+                widget = clone.AddComponent<RewardItemWidget>();
+
+            widget.BindReferences(cloneIcon, cloneText);
+            fallbackClonePool.Add(widget);
+        }
+
+        return fallbackClonePool[index];
+    }
+
+    private static void DeactivateNonPooledChildren(Transform container, List<RewardItemWidget> pool)
+    {
+        if (container == null)
+            return;
+
+        for (int i = 0; i < container.childCount; i++)
+        {
+            Transform child = container.GetChild(i);
+            bool isPooled = false;
+            for (int p = 0; p < pool.Count; p++)
+            {
+                if (pool[p] != null && pool[p].transform == child)
+                {
+                    isPooled = true;
+                    break;
+                }
+            }
+
+            if (!isPooled && child.gameObject.activeSelf)
+                child.gameObject.SetActive(false);
+        }
+    }
+
+    private static void DeactivatePool(List<RewardItemWidget> pool)
+    {
+        for (int i = 0; i < pool.Count; i++)
+        {
+            if (pool[i] != null && pool[i].gameObject.activeSelf)
+                pool[i].gameObject.SetActive(false);
+        }
     }
 
     private void ApplyRewardIcon(Sprite sprite, Color tint)
@@ -856,24 +1249,22 @@ public class CoinUI : MonoBehaviour, IUIPanel
 
     private void RebuildRewardResultLayout()
     {
-        if (rewardIconImage != null && rewardIconImage.transform.parent is RectTransform layoutParent)
+        if (legacyTemplateRow != null)
+            LayoutRebuilder.ForceRebuildLayoutImmediate(legacyTemplateRow);
+        else if (rewardIconImage != null && rewardIconImage.transform.parent is RectTransform layoutParent)
             LayoutRebuilder.ForceRebuildLayoutImmediate(layoutParent);
     }
 
-    private void PlayStepTransitionPunch()
+    private void PlayAllItemsPunchScale()
     {
-        if (!Application.isPlaying || rewardIconImage == null)
+        if (!Application.isPlaying)
             return;
 
-        Transform target = rewardIconImage.transform.parent != null
-            ? rewardIconImage.transform.parent
-            : rewardIconImage.transform;
-
-        target.DOKill();
-        target.localScale = Vector3.one;
-        target.DOPunchScale(Vector3.one * 0.12f, 0.18f, 6, 0.8f)
-            .SetUpdate(true)
-            .SetLink(target.gameObject);
+        for (int i = 0; i < activeDisplayedItems.Count; i++)
+        {
+            if (activeDisplayedItems[i] != null && activeDisplayedItems[i].gameObject.activeInHierarchy)
+                activeDisplayedItems[i].PlayPunchScale();
+        }
     }
 
     private void ResolvePowerUpVisuals(string skillId, out string displayName, out Sprite icon)

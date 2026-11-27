@@ -221,6 +221,40 @@ public class ObjectPoolManager : MonoBehaviour
         return go != null ? go.GetComponent<T>() : null;
     }
 
+    public static bool IsPooledInstance(GameObject instance)
+    {
+        return instance != null && FindOwningPool(instance) != null;
+    }
+
+    /// <summary>
+    /// Returns <paramref name="component"/>'s GameObject to <see cref="ObjectPoolManager"/> when pooled;
+    /// otherwise safely deactivates it in place without logging warnings or destroying campaign layout objects.
+    /// </summary>
+    public static bool ReturnOrDeactivate(Component component)
+    {
+        return component != null && ReturnOrDeactivate(component.gameObject);
+    }
+
+    /// <summary>
+    /// Returns <paramref name="instance"/> to <see cref="ObjectPoolManager"/> when it belongs to a pool (e.g. Runner mode);
+    /// otherwise deactivates it cleanly (<c>SetActive(false)</c>) so non-pooled Campaign/Event objects survive <c>LevelRoot.ResetAll</c>.
+    /// </summary>
+    public static bool ReturnOrDeactivate(GameObject instance)
+    {
+        if (instance == null) return false;
+
+        if (Application.isPlaying && FindOwningPool(instance) != null)
+        {
+            ReturnObjectToPool(instance);
+            return true;
+        }
+
+        if (instance.activeSelf)
+            instance.SetActive(false);
+
+        return false;
+    }
+
     public static void ReturnObjectToPool(Component componentToReturn)
     {
         if (componentToReturn == null) return;

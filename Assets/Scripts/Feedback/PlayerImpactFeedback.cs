@@ -9,11 +9,13 @@ using UnityEngine;
 [RequireComponent(typeof(PlayerMovement))]
 public class PlayerImpactFeedback : MonoBehaviour
 {
+    public static PlayerImpactFeedback Instance { get; private set; }
     public static bool IsHitStopActive { get; private set; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticState()
     {
+        Instance = null;
         IsHitStopActive = false;
     }
 
@@ -94,6 +96,9 @@ public class PlayerImpactFeedback : MonoBehaviour
 
     private void Awake()
     {
+        if (Instance == null || Instance == this)
+            Instance = this;
+
         movement = GetComponent<PlayerMovement>();
         if (cinemachineBrain == null && Camera.main != null)
             cinemachineBrain = Camera.main.GetComponent<CinemachineBrain>();
@@ -111,6 +116,9 @@ public class PlayerImpactFeedback : MonoBehaviour
 
     private void OnEnable()
     {
+        if (Instance == null || Instance == this)
+            Instance = this;
+
         if (movement == null)
             movement = GetComponent<PlayerMovement>();
 
@@ -139,6 +147,13 @@ public class PlayerImpactFeedback : MonoBehaviour
         MazeTile.OnAnyPlayerInteracted -= HandleTileInteracted;
         CrackedBlock.OnAnyBroken -= HandleBlockBroken;
         RestoreHitStopState();
+    }
+
+    private void OnDestroy()
+    {
+        RestoreHitStopState();
+        if (Instance == this)
+            Instance = null;
     }
 
     public void TriggerHitStop(float duration) => PulseHitStop(duration);
@@ -276,16 +291,28 @@ public class PlayerImpactFeedback : MonoBehaviour
             ? block.LastBreakWorldPosition
             : block.transform.position;
 
-        if (blockBreakParticlePrefab != null)
+        SpawnFallbackBreakEffect(pos, dir);
+    }
+
+    /// <summary>
+    /// Spawns the shared fallback break particle/animation prefabs at <paramref name="worldPos"/>
+    /// when a broken block, floor, or trap has no custom <see cref="InteractionEffectPlayer"/> break rule.
+    /// </summary>
+    public static void SpawnFallbackBreakEffect(Vector3 worldPos, Vector2 direction)
+    {
+        if (Instance == null) return;
+
+        Vector2 dir = direction != Vector2.zero ? direction : Vector2.down;
+        if (Instance.blockBreakParticlePrefab != null)
         {
-            Quaternion particleRot = VfxRotationUtility.ResolveRotationForPrefab(blockBreakParticlePrefab, true, dir);
-            ParticleSpawner.SpawnEffect(blockBreakParticlePrefab, pos, particleRot);
+            Quaternion particleRot = VfxRotationUtility.ResolveRotationForPrefab(Instance.blockBreakParticlePrefab, true, dir);
+            ParticleSpawner.SpawnEffect(Instance.blockBreakParticlePrefab, worldPos, particleRot);
         }
 
-        if (blockBreakAnimationPrefab != null)
+        if (Instance.blockBreakAnimationPrefab != null)
         {
-            Quaternion animRot = VfxRotationUtility.ResolveRotationForPrefab(blockBreakAnimationPrefab, true, dir);
-            PrefabAnimationSpawner.SpawnEffect(blockBreakAnimationPrefab, pos, animRot);
+            Quaternion animRot = VfxRotationUtility.ResolveRotationForPrefab(Instance.blockBreakAnimationPrefab, true, dir);
+            PrefabAnimationSpawner.SpawnEffect(Instance.blockBreakAnimationPrefab, worldPos, animRot);
         }
     }
 

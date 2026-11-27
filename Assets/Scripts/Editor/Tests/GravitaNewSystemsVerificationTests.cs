@@ -295,7 +295,7 @@ public class GravitaNewSystemsVerificationTests : EconomyTestHarnessBase
         Assert.GreaterOrEqual(blindBox.LastRollResults.Count, 3);
         Assert.LessOrEqual(blindBox.LastRollResults.Count, 4);
 
-        // CoinUI sequential multi-item display (Coins -> Gems -> PowerUp) with numeric-only labels
+        // CoinUI simultaneous multi-item display (Coins + Gems + PowerUp all shown at once with numeric-only labels)
         GameObject coinGo = CreateTestGameObject("CoinUI");
         TMP_Text coinText = CreateTestText("CoinAmountText", coinGo.transform);
         GameObject collectBtnGo = CreateTestGameObject("CollectBtn", coinGo.transform);
@@ -312,16 +312,11 @@ public class GravitaNewSystemsVerificationTests : EconomyTestHarnessBase
 
         coinUi.PrepareDirectReward(multiBundle, alreadyGrantedBase: true);
         coinUi.OpenCoinBonus();
-        Assert.AreEqual("80", coinText.text);
-        Assert.AreEqual(2, coinUi.RemainingDirectStepCount);
-
-        collectBtn.onClick.Invoke();
-        Assert.AreEqual("5", coinText.text);
-        Assert.AreEqual(1, coinUi.RemainingDirectStepCount);
-
-        collectBtn.onClick.Invoke();
-        Assert.AreEqual("1", coinText.text);
-        Assert.AreEqual(0, coinUi.RemainingDirectStepCount);
+        Assert.AreEqual(3, coinUi.DisplayedRewardCount);
+        Assert.AreEqual(3, coinUi.ActiveRewardWidgets.Count);
+        Assert.AreEqual("80", coinUi.ActiveRewardWidgets[0].AmountText.text);
+        Assert.AreEqual("5", coinUi.ActiveRewardWidgets[1].AmountText.text);
+        Assert.AreEqual("1", coinUi.ActiveRewardWidgets[2].AmountText.text);
 
         collectBtn.onClick.Invoke();
         Assert.IsFalse(coinGo.activeSelf);

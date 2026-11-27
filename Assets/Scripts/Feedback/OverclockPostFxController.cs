@@ -22,6 +22,10 @@ public class OverclockPostFxController : MonoBehaviour
     [Header("Accessibility")]
     [SerializeField] private bool photosensitivitySafeMode = false;
 
+    [Header("Post-FX Surge")]
+    [Tooltip("When false (default), disables post-FX vignette/bloom/chromatic flashes in gameplay while keeping camera shake & audio cues.")]
+    [SerializeField] private bool enablePostFxSurge = false;
+
     [Header("Close-Call Overclock Surge")]
     [SerializeField] private float closeCallBloomPeak = 12.2f;
     [SerializeField] private float safeModeBloomPeak = 9.8f;
@@ -54,6 +58,20 @@ public class OverclockPostFxController : MonoBehaviour
     private int closeCallChain;
     private float lastCloseCallUnscaledTime;
     private bool hasCloseCall;
+
+    public bool EnablePostFxSurge
+    {
+        get => enablePostFxSurge;
+        set
+        {
+            enablePostFxSurge = value;
+            if (!enablePostFxSurge)
+            {
+                KillActiveSequence();
+                RestoreBaselines();
+            }
+        }
+    }
 
     private SoundConfig ActiveConfig =>
         soundConfig != null
@@ -170,11 +188,12 @@ public class OverclockPostFxController : MonoBehaviour
         if (CinemachineCameraZoom2D.Instance != null)
             CinemachineCameraZoom2D.Instance.PulseZoom(closeCallZoomDip, closeCallZoomInDuration, closeCallZoomOutDuration);
 
+        if (!enablePostFxSurge)
+            return;
+
         float targetBloom = photosensitivitySafeMode ? safeModeBloomPeak : closeCallBloomPeak;
         float targetCa = photosensitivitySafeMode ? safeModeChromaticPeak : closeCallChromaticPeak;
-        float targetVig = photosensitivitySafeMode ? safeModeVignettePeak : closeCallVignettePeak;
-
-        PulseOverrides(targetBloom, targetCa, targetVig, surgeInDuration, surgeOutDuration);
+        PulseOverrides(targetBloom, targetCa, baseVignetteIntensity, surgeInDuration, surgeOutDuration);
     }
 
     private void HandleStarCollected(Collectible _)
@@ -182,17 +201,16 @@ public class OverclockPostFxController : MonoBehaviour
         if (CinemachineCameraZoom2D.Instance != null)
             CinemachineCameraZoom2D.Instance.PulseZoom(-0.14f, 0.04f, 0.12f);
 
+        if (!enablePostFxSurge)
+            return;
+
         float bloomPeak = baseBloomIntensity + (photosensitivitySafeMode ? 0.4f : 1.2f);
-        PulseOverrides(bloomPeak, currentChromatic, currentVignette, 0.04f, 0.14f);
+        PulseOverrides(bloomPeak, currentChromatic, baseVignetteIntensity, 0.04f, 0.14f);
     }
 
     private void HandleWallImpact(Vector2 normal)
     {
-        if (normal == Vector2.zero || playerMovement == null || playerMovement.CurrentTier != VelocityTier.KineticRam)
-            return;
-
-        float vigPeak = photosensitivitySafeMode ? Mathf.Max(baseVignetteIntensity, baseVignetteIntensity + 0.02f) : 0.50f;
-        PulseOverrides(currentBloom, currentChromatic, vigPeak, 0.035f, 0.15f);
+        // Black Vignette wall-impact flash removed to keep screen comfortable while camera shake runs.
     }
 
     private void PulseOverrides(
@@ -202,16 +220,20 @@ public class OverclockPostFxController : MonoBehaviour
         float inDuration,
         float outDuration)
     {
+        if (!enablePostFxSurge)
+            return;
+
         CacheVolumeBaselines();
         if (!baselinesCached)
             return;
 
+        float safeVignettePeak = baseVignetteIntensity;
         KillActiveSequence();
 
         activeSequence = DOTween.Sequence()
             .Append(DOTween.To(() => currentBloom, x => { currentBloom = x; ApplyCurrentValues(); }, bloomPeak, inDuration).SetEase(Ease.OutQuad))
             .Join(DOTween.To(() => currentChromatic, x => { currentChromatic = x; ApplyCurrentValues(); }, caPeak, inDuration).SetEase(Ease.OutQuad))
-            .Join(DOTween.To(() => currentVignette, x => { currentVignette = x; ApplyCurrentValues(); }, vignettePeak, inDuration).SetEase(Ease.OutQuad))
+            .Join(DOTween.To(() => currentVignette, x => { currentVignette = x; ApplyCurrentValues(); }, safeVignettePeak, inDuration).SetEase(Ease.OutQuad))
             .Append(DOTween.To(() => currentBloom, x => { currentBloom = x; ApplyCurrentValues(); }, baseBloomIntensity, outDuration).SetEase(Ease.InOutSine))
             .Join(DOTween.To(() => currentChromatic, x => { currentChromatic = x; ApplyCurrentValues(); }, baseChromaticIntensity, outDuration).SetEase(Ease.InOutSine))
             .Join(DOTween.To(() => currentVignette, x => { currentVignette = x; ApplyCurrentValues(); }, baseVignetteIntensity, outDuration).SetEase(Ease.InOutSine))
