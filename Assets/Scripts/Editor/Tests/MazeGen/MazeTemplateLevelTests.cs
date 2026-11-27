@@ -32,7 +32,7 @@ public class MazeTemplateLevelTests
     public void CreateLevelFromTemplate_ClonesTemplate_PassesLevelDataValidator_StripsExtras_AndLeavesCampaignAndLevel1Untouched()
     {
         GameObject templatePrefab = MazeApplyService.LoadDefaultTemplatePrefab();
-        Assert.IsNotNull(templatePrefab, "Expected default template prefab at Assets/Prefabs/Levels/Level 1.prefab.");
+        Assert.IsNotNull(templatePrefab, "Expected default template prefab at Assets/Prefabs/Map/Map Levels/Level 1.prefab.");
 
         // Snapshot Level 1.prefab before running CreateLevelFromTemplate (Q7: never modify Level 1)
         PlayerSpawnPoint origSpawn = templatePrefab.GetComponentInChildren<PlayerSpawnPoint>(true);

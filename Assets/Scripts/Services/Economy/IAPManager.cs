@@ -112,8 +112,25 @@ public class IAPManager : MonoBehaviour, IPersistentManagedService
         IsInitialized = true;
         isInitializing = false;
 
-        if (iapService != null && !iapService.IsInitialized)
-            iapService.Initialize(null);
+        if (iapService != null)
+        {
+            if (iapService.IsInitialized)
+            {
+                BootMetricsRecorder.RecordMilestoneOnce(BootMetricsRecorder.SDK_IAP_Initialized, 0.0, iapService.GetType().Name);
+            }
+            else
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                iapService.Initialize(success =>
+                {
+                    sw.Stop();
+                    BootMetricsRecorder.RecordMilestoneOnce(
+                        BootMetricsRecorder.SDK_IAP_Initialized,
+                        sw.Elapsed.TotalMilliseconds,
+                        success ? iapService.GetType().Name : "Failed");
+                });
+            }
+        }
     }
 
     private void OnEnable()

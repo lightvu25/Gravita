@@ -65,7 +65,10 @@ namespace GoogleMobileAds.Samples
         {
             _isInitialized = initialized;
             if (initialized)
+            {
+                BootMetricsRecorder.RecordMilestoneOnce(BootMetricsRecorder.SDK_MobileAds_Initialized, 0.0, "Testing");
                 OnInitialized?.Invoke();
+            }
         }
 
         // Helper class that implements consent using the
@@ -249,6 +252,7 @@ namespace GoogleMobileAds.Samples
 
                 MobileAdsEventExecutor.ExecuteInUpdate(() =>
                 {
+                    BootMetricsRecorder.RecordMilestoneOnce(BootMetricsRecorder.SDK_MobileAds_Initialized, 0.0, "MobileAds");
                     // Interact with UnityEngine objects on the main thread here.
                     OnInitialized?.Invoke();
                 });

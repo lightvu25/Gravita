@@ -68,6 +68,7 @@
     <Compile Include="Assets\Scripts\Editor\Tests\Economy\GeneratedProjectDataTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\SystemFixesVerificationTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\MazeGen\MazeTemplateLevelTests.cs" />
+    <Compile Include="Assets\Scripts\Editor\Tests\SceneSplitArchitectureTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\GravitaNewSystemsVerificationTests.cs" />
     <Compile Include="Assets\Scripts\Editor\SafeUnityPackageImporterWindow.cs" />
     <Compile Include="Assets\Scripts\Editor\AgentScripts\ProjectDataAssetGenerator.cs" />
@@ -78,6 +79,7 @@
     <Compile Include="Assets\Scripts\Editor\CampaignLevelOverhaulTool.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\GravitaMechanicsTests.cs" />
     <Compile Include="Assets\MOST_HapticFeedback\Editor\MOST_HapticFeedback_iOS-PostProcess.cs" />
+    <Compile Include="Assets\Scripts\Editor\Tests\SceneSplitPlayModeIntegrationTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\GameFeelPhaseATests.cs" />
     <Compile Include="Assets\Scripts\Editor\RunnerAssetBootstrap.cs" />
     <Compile Include="Assets\Scripts\Editor\PlayGamesAssetBootstrap.cs" />

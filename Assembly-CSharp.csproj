@@ -106,6 +106,7 @@
     <Compile Include="Assets\Scripts\Feedback\Haptics\IHapticsBackend.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\VertexJitter.cs" />
     <Compile Include="Assets\Scripts\UI\Core\ScreenTransition.cs" />
+    <Compile Include="Assets\Scripts\Core\BootMetricsRecorder.cs" />
     <Compile Include="Assets\Scripts\UI\Panels\RewardUI.cs" />
     <Compile Include="Assets\Scripts\Services\Ads\AdMob\GoogleMobileAdsController.cs" />
     <Compile Include="Assets\Scripts\Gameplay\Mechanics\FailingTile.cs" />

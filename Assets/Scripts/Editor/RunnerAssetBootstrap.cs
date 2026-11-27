@@ -16,7 +16,7 @@ public static class RunnerAssetBootstrap
     public const string PopulationProfileAssetPath = "Assets/Data/Runner/RunnerPopulationProfile_Default.asset";
     public const string ModeConfigAssetPath = "Assets/Data/Runner/RunnerModeConfig_Main.asset";
 
-    private const string ReferenceLevelPrefabPath = "Assets/Prefabs/Levels/Level 1.prefab";
+    private const string ReferenceLevelPrefabPath = "Assets/Prefabs/Map/Map Levels/Level 1.prefab";
     private const string ReferenceExitPrefabPath = "Assets/Prefabs/Gameplay/Exit.prefab";
     private const string PatternLibraryPath = "Assets/Data/MazeGen/DefaultMazePatternLibrary.asset";
     private const string ProfileLearnPath = "Assets/Data/MazeGen/Profiles/Profile_Learn.asset";

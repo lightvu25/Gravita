@@ -123,10 +123,19 @@ namespace GoogleMobileAds.Samples
                 }
             };
 
-            // Combine the callback with an error popup handler.
-            onComplete = (onComplete == null)
-                ? UpdateErrorPopup
-                : onComplete + UpdateErrorPopup;
+            // Combine the callback with the boot metric + error popup handler.
+            Action<string> userCallback = onComplete;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            onComplete = (string consentError) =>
+            {
+                sw.Stop();
+                BootMetricsRecorder.RecordMilestoneOnce(
+                    BootMetricsRecorder.SDK_UMP_ConsentReady,
+                    sw.Elapsed.TotalMilliseconds,
+                    string.IsNullOrEmpty(consentError) ? ConsentInformation.ConsentStatus.ToString() : "Error");
+                userCallback?.Invoke(consentError);
+                UpdateErrorPopup(consentError);
+            };
 
             // The Google Mobile Ads SDK provides the User Messaging Platform (Google's
             // IAB Certified consent management platform) as one solution to capture

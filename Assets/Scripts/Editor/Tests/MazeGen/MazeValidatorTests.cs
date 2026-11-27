@@ -85,7 +85,7 @@ public class MazeValidatorTests
     public void LevelDataValidator_ReportsLevel001OffGridSpawnAndExitAsWarningWithoutModifyingAssets_PerQ7()
     {
         var level001 = AssetDatabase.LoadAssetAtPath<LevelData>("Assets/Data/Levels/Level_001.asset");
-        var level1Prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Levels/Level 1.prefab");
+        var level1Prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Map/Map Levels/Level 1.prefab");
         Assert.IsNotNull(level001);
         Assert.IsNotNull(level1Prefab);
 

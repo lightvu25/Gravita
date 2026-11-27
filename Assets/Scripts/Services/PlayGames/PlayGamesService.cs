@@ -493,6 +493,7 @@ public class PlayGamesService : MonoBehaviour, IPlayGamesService
             initializedBackend = true;
         }
 
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         bool authed = false;
         try
         {
@@ -504,7 +505,12 @@ public class PlayGamesService : MonoBehaviour, IPlayGamesService
             authed = false;
         }
 
+        sw.Stop();
         NotifyAuthStateIfChanged(authed);
+        BootMetricsRecorder.RecordMilestoneOnce(
+            BootMetricsRecorder.SDK_GPGS_AuthResolved,
+            sw.Elapsed.TotalMilliseconds,
+            authed ? "Authenticated" : "Unauthenticated");
 
         if (!authed)
             return AuthResult.Fail("Google Play Games sign-in was cancelled or unavailable.");

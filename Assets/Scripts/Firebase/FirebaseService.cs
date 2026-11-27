@@ -80,35 +80,44 @@ public class FirebaseService : MonoBehaviour
     private async Task InitializeAsync()
     {
         SetStatus(Status.Initializing);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
 
         try
         {
             DependencyStatus deps = await FirebaseApp.CheckAndFixDependenciesAsync();
             if (deps != DependencyStatus.Available)
             {
+                sw.Stop();
                 Debug.LogWarning($"[FirebaseService] Dependencies unavailable ({deps}). Analytics fallback remains offline.");
                 SetStatus(Status.Unavailable);
+                BootMetricsRecorder.RecordMilestoneOnce(BootMetricsRecorder.SDK_Firebase_Ready, sw.Elapsed.TotalMilliseconds, Status.Unavailable.ToString());
                 return;
             }
 
             app = FirebaseApp.DefaultInstance;
             if (app == null)
             {
+                sw.Stop();
                 Debug.LogWarning("[FirebaseService] FirebaseApp.DefaultInstance returned null. Analytics fallback remains offline.");
                 SetStatus(Status.Unavailable);
+                BootMetricsRecorder.RecordMilestoneOnce(BootMetricsRecorder.SDK_Firebase_Ready, sw.Elapsed.TotalMilliseconds, Status.Unavailable.ToString());
                 return;
             }
 
             if (AnalyticsService.Instance != null)
                 AnalyticsService.ConnectFirebaseAnalytics(UserId);
 
+            sw.Stop();
             SetStatus(Status.Ready);
+            BootMetricsRecorder.RecordMilestoneOnce(BootMetricsRecorder.SDK_Firebase_Ready, sw.Elapsed.TotalMilliseconds, Status.Ready.ToString());
             Debug.Log("[FirebaseService] Analytics ready.");
         }
         catch (Exception e)
         {
+            sw.Stop();
             Debug.LogWarning($"[FirebaseService] Analytics initialization failed: {e.Message}");
             SetStatus(Status.Unavailable);
+            BootMetricsRecorder.RecordMilestoneOnce(BootMetricsRecorder.SDK_Firebase_Ready, sw.Elapsed.TotalMilliseconds, Status.Unavailable.ToString());
         }
     }
 

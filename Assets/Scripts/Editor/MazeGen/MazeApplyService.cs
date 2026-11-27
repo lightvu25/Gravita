@@ -168,12 +168,13 @@ public static class MazeApplyService
     public const string DefaultWallTilePath            = "Assets/Tilemap/Ground Palette.asset";
     public const string DefaultBackgroundTilePath      = "Assets/Tilemap/Background Palette.asset";
     public const string DefaultMapsFolder              = "Assets/Data/MazeGen/Maps";
-    public const string DefaultTemplatePrefabPath      = "Assets/Prefabs/Levels/Level 1.prefab";
-    public const string DefaultLevelsPrefabFolder      = "Assets/Prefabs/Levels";
+    public const string DefaultTemplatePrefabPath      = "Assets/Prefabs/Map/Map Levels/Level 1.prefab";
+    public const string DefaultLevelsPrefabFolder      = "Assets/Prefabs/Map/Map Levels";
     public const string DefaultLevelDataFolder         = "Assets/Data/Levels";
 
-    private const string ProtectedLegacyPrefabPath     = "Assets/Prefabs/Levels/Level 1.prefab";
-    private const string ProtectedLegacyLevelDataPath  = "Assets/Data/Levels/Level_001.asset";
+    private const string ProtectedLegacyPrefabPath         = "Assets/Prefabs/Map/Map Levels/Level 1.prefab";
+    private const string ProtectedLegacyPrefabFallbackPath = "Assets/Prefabs/Levels/Level 1.prefab";
+    private const string ProtectedLegacyLevelDataPath      = "Assets/Data/Levels/Level_001.asset";
 
     public static TileBase LoadDefaultWallTile() =>
         AssetDatabase.LoadAssetAtPath<TileBase>(DefaultWallTilePath);
@@ -182,7 +183,8 @@ public static class MazeApplyService
         AssetDatabase.LoadAssetAtPath<TileBase>(DefaultBackgroundTilePath);
 
     public static GameObject LoadDefaultTemplatePrefab() =>
-        AssetDatabase.LoadAssetAtPath<GameObject>(DefaultTemplatePrefabPath);
+        AssetDatabase.LoadAssetAtPath<GameObject>(DefaultTemplatePrefabPath)
+        ?? AssetDatabase.LoadAssetAtPath<GameObject>(ProtectedLegacyPrefabFallbackPath);
 
     /// <summary>
     /// Auto-discovers <c>WallTilemap</c>, <c>BackgroundTilemap</c>, <see cref="PlayerSpawnPoint"/>,
@@ -406,6 +408,8 @@ public static class MazeApplyService
 
         if (string.Equals(newPrefabPath, ProtectedLegacyPrefabPath, StringComparison.OrdinalIgnoreCase)
             || string.Equals(rawPrefabPath, ProtectedLegacyPrefabPath, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(newPrefabPath, ProtectedLegacyPrefabFallbackPath, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(rawPrefabPath, ProtectedLegacyPrefabFallbackPath, StringComparison.OrdinalIgnoreCase)
             || string.Equals(newLevelDataPath, ProtectedLegacyLevelDataPath, StringComparison.OrdinalIgnoreCase)
             || string.Equals(rawLevelDataPath, ProtectedLegacyLevelDataPath, StringComparison.OrdinalIgnoreCase))
         {

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using GoogleMobileAds.Samples;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -131,6 +132,8 @@ public sealed class PersistentRoot : MonoBehaviour
         if (IsInitialized)
             return;
 
+        Stopwatch initStopwatch = Stopwatch.StartNew();
+
         // Tier 1 (Audio & Input)
         SoundManager soundManager = GetComponentInChildren<SoundManager>(true);
         MusicManager musicManager = GetComponentInChildren<MusicManager>(true);
@@ -225,7 +228,11 @@ public sealed class PersistentRoot : MonoBehaviour
         blindBoxService?.InitializeService();
         analyticsObserver?.InitializeService();
 
+        initStopwatch.Stop();
         IsInitialized = true;
+        BootMetricsRecorder.RecordMilestoneOnce(
+            BootMetricsRecorder.M2_BootstrapPersistentRootInitialized,
+            initStopwatch.Elapsed.TotalMilliseconds);
     }
 
     private static void ActivateContainer(GameObject container)

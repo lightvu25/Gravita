@@ -92,11 +92,10 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
     [Test]
     public void ShopUI_SupportsAllFiveCategories_KeepsWatchAdButton_AndRemovesRestoreButton()
     {
-        // Verify restorePurchasesButton and categoryContainer are removed while watchShopAdButton is kept
+        // Verify restorePurchasesButton and categoryContainer are removed while Free Ad Coins lives as a RewardedAd card in ShopDatabase
         Assert.IsNull(typeof(ShopUI).GetField("restorePurchasesButton", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
         Assert.IsNull(typeof(ShopUI).GetMethod("OnRestorePurchasesClicked", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
         Assert.IsNull(typeof(ShopUI.ShopCategoryTabBinding).GetField("categoryContainer", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
-        Assert.IsNotNull(typeof(ShopUI).GetField("watchShopAdButton", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
 
         var economy = SpawnSingleton<EconomyManager>("Economy");
         var shopMgr = SpawnSingleton<ShopManager>("ShopManager");
@@ -105,6 +104,16 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
         // Load real ShopDatabase_Main.asset and verify all 5 categories exist
         var shopDb = AssetDatabase.LoadAssetAtPath<ShopDatabase>("Assets/Data/Shop/ShopDatabase_Main.asset");
         Assert.IsNotNull(shopDb, "ShopDatabase_Main.asset must exist.");
+        bool hasFreeOffer = false;
+        for (int i = 0; i < shopDb.Items.Count; i++)
+        {
+            if (shopDb.Items[i] != null && shopDb.Items[i].CostType == ShopCostType.Free)
+            {
+                hasFreeOffer = true;
+                break;
+            }
+        }
+        Assert.IsTrue(hasFreeOffer, "ShopDatabase_Main.asset must contain at least one Free offer.");
         Assert.Greater(shopDb.GetItemsByTab(ShopTabCategory.Currency).Count, 0, "ShopDatabase must have Currency items.");
         Assert.Greater(shopDb.GetItemsByTab(ShopTabCategory.Cosmetic).Count, 0, "ShopDatabase must have Cosmetic items.");
         Assert.Greater(shopDb.GetItemsByTab(ShopTabCategory.Power).Count, 0, "ShopDatabase must have Power items.");
@@ -149,8 +158,6 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
         SetPrivateField(shopUI, "itemsContainer", containerRt);
         SetPrivateField(shopUI, "itemCardPrefab", templateGo);
         SetPrivateField(shopUI, "categoryTabs", tabs);
-        SetPrivateField(shopUI, "coinsText", CreateTestText("CoinsText", shopGo.transform));
-        SetPrivateField(shopUI, "gemsText", CreateTestText("GemsText", shopGo.transform));
         Assert.IsNull(typeof(ShopUI).GetField("feedbackText", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
 
         InvokeLifecycleIfPresent(shopUI, "Awake");
@@ -342,7 +349,7 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
         SetPrivateField(mainMenuUI, "mapTabButton", mapTabBtn);
         SetPrivateField(mainMenuUI, "runnerTabButton", runnerTabBtn);
         SetPrivateField(mainMenuUI, "eventsTabButton", eventsTabBtn);
-        SetPrivateField(mainMenuUI, "dailyRewardButton", missionIconBtn);
+        SetPrivateField(mainMenuUI, "missionButton", missionIconBtn);
         SetPrivateField(mainMenuUI, "blindBoxButton", chestIconBtn);
         SetPrivateField(mainMenuUI, "achievementButton", achIconBtn);
 

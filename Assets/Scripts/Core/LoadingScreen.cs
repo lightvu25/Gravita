@@ -12,6 +12,8 @@ public class LoadingScreen : MonoBehaviour
 
     private void Start()
     {
+        BootMetricsRecorder.RecordMilestoneOnce(BootMetricsRecorder.M1_LoadingFirstFrame);
+
         if (loadingAnimator == null)
             loadingAnimator = GetComponentInChildren<Animator>(true);
 

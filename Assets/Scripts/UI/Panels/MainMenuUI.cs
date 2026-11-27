@@ -235,6 +235,9 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
 
         UpdateSideButtonsVisibility();
         RefreshHeader();
+
+        if (showMenu)
+            BootMetricsRecorder.RecordMilestoneOnce(BootMetricsRecorder.M3_MainMenuInteractive);
     }
 
     public bool ConsumePendingMenuReturnIfAny()
