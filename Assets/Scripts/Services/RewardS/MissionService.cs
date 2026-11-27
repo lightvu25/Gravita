@@ -89,6 +89,38 @@ public static class MissionService
     //  Automatic Session Bootstrap & Event Subscription
     // ─────────────────────────────────────────────────────────────
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        UnsubscribeGameplayEvents();
+
+        OnWeeklyProgressChanged = null;
+        OnMissionProgressChanged = null;
+        OnMissionRewardClaimed = null;
+
+        DebugOverrideDayIndex = 0;
+        DebugOverrideWeekOfMonth = 0;
+        DebugUtcNowOverride = null;
+        SimulateRewardFailureForTesting = false;
+        IsClockRolledBack = false;
+
+        claimInProgress = false;
+        isRunActive = false;
+        activeRunId = 0;
+        lastCommittedRunId = -1;
+        currentRunDisqualifiedNoDeath = false;
+        currentRunUsedSkill = false;
+        pendingRunCoins = 0;
+        pendingRunWallsBroken = 0;
+
+        collectedCoinIdsThisRun.Clear();
+        collectedStarIdsThisRun.Clear();
+        brokenWallIdsThisRun.Clear();
+        collectedCoinObjectsThisRun.Clear();
+        collectedStarObjectsThisRun.Clear();
+        brokenWallObjectsThisRun.Clear();
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     public static void EnsureSessionInitialized()
     {

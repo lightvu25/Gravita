@@ -85,6 +85,12 @@ public static class CampaignEconomyService
 {
     public static event Action<LevelEconomySettlement> OnLevelEconomySettled;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        OnLevelEconomySettled = null;
+    }
+
     public static LevelEconomySettlement SettleLevelCompletion(
         LevelData level,
         int earnedStars,

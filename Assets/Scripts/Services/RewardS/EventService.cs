@@ -31,6 +31,19 @@ public static class EventService
     private static bool claimInProgress;
     private static bool eventsSubscribed;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        MissionService.OnMissionProgressChanged -= HandleExternalProgressChanged;
+        MazeRunnerService.OnAnyRunEnded -= HandleRunnerRunEnded;
+        eventsSubscribed = false;
+        claimInProgress = false;
+        OnEventStateChanged = null;
+        OnEventTaskRewardClaimed = null;
+        OnEventMilestoneRewardClaimed = null;
+        OnEventCompletionRewardGranted = null;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     public static void EnsureInitialized()
     {

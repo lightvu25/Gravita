@@ -31,6 +31,18 @@ public static class AdPolicyCoordinator
         SuppressNextResultTransitionInterstitial = false;
     }
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        ResetRuntimeFlags();
+        OnRewardedAdOffered = null;
+        OnRewardedAdStarted = null;
+        OnRewardedAdCompleted = null;
+        OnRewardedAdSkippedOrFailed = null;
+        OnInterstitialShownEvent = null;
+        OnInterstitialSuppressedEvent = null;
+    }
+
     // ─────────────────────────────────────────────────────────────
     //  Rewarded Ads Policy (GDD §7)
     // ─────────────────────────────────────────────────────────────

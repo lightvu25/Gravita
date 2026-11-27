@@ -86,6 +86,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
 
     private void Awake()
     {
+        PowerUpController.RegisterCatalogAssets(powerUpAssets);
         CaptureInitialVisualState();
         ResolveReferences();
         BindButtons();
@@ -1269,28 +1270,11 @@ public class CoinUI : MonoBehaviour, IUIPanel
 
     private void ResolvePowerUpVisuals(string skillId, out string displayName, out Sprite icon)
     {
-        if (powerUpAssets != null && !string.IsNullOrEmpty(skillId))
+        PowerUpData resolvedData = PowerUpController.ResolveCatalogPowerUpData(skillId, powerUpAssets);
+        if (resolvedData != null)
         {
-            for (int i = 0; i < powerUpAssets.Length; i++)
-            {
-                PowerUpData asset = powerUpAssets[i];
-                if (asset == null) continue;
-                string mappedId = PowerUpController.GetPowerUpId(asset.PowerUpType);
-                if (string.Equals(asset.Id, skillId, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(mappedId, skillId, StringComparison.OrdinalIgnoreCase))
-                {
-                    displayName = asset.DisplayName;
-                    icon = asset.Icon;
-                    return;
-                }
-            }
-        }
-
-        PowerUpData controllerData = PowerUpController.Instance != null ? PowerUpController.Instance.GetPowerUpData(skillId) : null;
-        if (controllerData != null)
-        {
-            displayName = controllerData.DisplayName;
-            icon = controllerData.Icon;
+            displayName = resolvedData.DisplayName;
+            icon = resolvedData.Icon;
             return;
         }
 

@@ -99,13 +99,31 @@ public class PowerUpController : MonoBehaviour
     private readonly Collider2D[] cellOverlapBuffer = new Collider2D[16];
     private readonly RaycastHit2D[] boundsRayHits = new RaycastHit2D[8];
 
+    private static readonly Dictionary<PowerUpType, PowerUpData> sharedCatalogByType =
+        new Dictionary<PowerUpType, PowerUpData>(8);
+
+#if UNITY_EDITOR
+    private static readonly string[] DefaultEditorPowerUpAssetPaths =
+    {
+        "Assets/Data/PowerUps/Shield.asset",
+        "Assets/Data/PowerUps/Magnet.asset",
+        "Assets/Data/PowerUps/Breaker.asset",
+        "Assets/Data/PowerUps/Echo.asset",
+        "Assets/Data/PowerUps/Teleport.asset",
+        "Assets/Data/PowerUps/Freeze.asset"
+    };
+#endif
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticControllerState()
     {
         Instance = null;
         OnAnyPowerUpUsed = null;
         OnSkillActivationAttempted = null;
+        ResetSharedCatalogCache();
     }
+
+    internal static void ResetStaticControllerStateAccessorForTests() => ResetStaticControllerState();
 
     // ─────────────────────────────────────────────────────────────
     //  Public Read-Only State Properties
@@ -137,6 +155,7 @@ public class PowerUpController : MonoBehaviour
         }
         Instance = this;
 
+        RegisterCatalogAssets(shieldData, magnetData, breakerData, echoData, teleportData, freezeData);
         ResolveReferences();
         ResetUsageDictionaries();
     }
@@ -332,6 +351,136 @@ public class PowerUpController : MonoBehaviour
     public PowerUpData GetPowerUpData(string skillId)
     {
         return TryGetPowerUpType(skillId, out PowerUpType type) ? GetPowerUpData(type) : null;
+    }
+
+    public static void ResetSharedCatalogCache()
+    {
+        sharedCatalogByType.Clear();
+    }
+
+    public static void RegisterCatalogAssets(params PowerUpData[] assets)
+    {
+        RegisterCatalogAssets((IReadOnlyList<PowerUpData>)assets);
+    }
+
+    public static void RegisterCatalogAssets(IReadOnlyList<PowerUpData> assets)
+    {
+        if (assets == null)
+            return;
+
+        for (int i = 0; i < assets.Count; i++)
+        {
+            PowerUpData asset = assets[i];
+            if (!CanCacheSharedCatalogAsset(asset))
+                continue;
+
+            sharedCatalogByType[asset.PowerUpType] = asset;
+        }
+    }
+
+    /// <summary>
+    /// Shared <see cref="PowerUpData"/> resolution decoupled from scene-scoped
+    /// <see cref="PowerUpController.Instance"/> so UI screens in MainMenu resolve
+    /// icons, display names, and upgrade tables reliably.
+    /// </summary>
+    public static PowerUpData ResolveCatalogPowerUpData(string skillId, IReadOnlyList<PowerUpData> localOverrides = null)
+    {
+        if (string.IsNullOrEmpty(skillId))
+            return null;
+
+        PowerUpData localMatch = FindMatchingAssetInList(skillId, localOverrides);
+        if (localMatch != null)
+            return localMatch;
+
+        return TryGetPowerUpType(skillId, out PowerUpType type)
+            ? ResolveCatalogPowerUpData(type, localOverrides)
+            : null;
+    }
+
+    public static PowerUpData ResolveCatalogPowerUpData(PowerUpType type, IReadOnlyList<PowerUpData> localOverrides = null)
+    {
+        if (localOverrides != null)
+        {
+            for (int i = 0; i < localOverrides.Count; i++)
+            {
+                PowerUpData localAsset = localOverrides[i];
+                if (localAsset != null && localAsset.PowerUpType == type)
+                    return localAsset;
+            }
+        }
+
+        if (Instance != null)
+        {
+            PowerUpData controllerAsset = Instance.GetPowerUpData(type);
+            if (controllerAsset != null)
+                return controllerAsset;
+        }
+
+        if (sharedCatalogByType.TryGetValue(type, out PowerUpData cachedAsset) && cachedAsset != null)
+            return cachedAsset;
+
+        PopulateSharedCatalogFromLoadedAssets();
+        return sharedCatalogByType.TryGetValue(type, out cachedAsset) ? cachedAsset : null;
+    }
+
+    private static PowerUpData FindMatchingAssetInList(string skillId, IReadOnlyList<PowerUpData> assets)
+    {
+        if (assets == null || string.IsNullOrEmpty(skillId))
+            return null;
+
+        for (int i = 0; i < assets.Count; i++)
+        {
+            PowerUpData asset = assets[i];
+            if (asset == null)
+                continue;
+
+            string mappedId = GetPowerUpId(asset.PowerUpType);
+            if (string.Equals(asset.Id, skillId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(mappedId, skillId, StringComparison.OrdinalIgnoreCase))
+            {
+                return asset;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool CanCacheSharedCatalogAsset(PowerUpData asset)
+    {
+        if (asset == null)
+            return false;
+
+#if UNITY_EDITOR
+        return UnityEditor.EditorUtility.IsPersistent(asset);
+#else
+        return true;
+#endif
+    }
+
+    private static void PopulateSharedCatalogFromLoadedAssets()
+    {
+        PowerUpData[] loadedAssets = Resources.FindObjectsOfTypeAll<PowerUpData>();
+        if (loadedAssets != null)
+        {
+            for (int i = 0; i < loadedAssets.Length; i++)
+            {
+                PowerUpData asset = loadedAssets[i];
+                if (CanCacheSharedCatalogAsset(asset) && !sharedCatalogByType.ContainsKey(asset.PowerUpType))
+                    sharedCatalogByType[asset.PowerUpType] = asset;
+            }
+        }
+
+#if UNITY_EDITOR
+        if (sharedCatalogByType.Count < DefaultSupportedPowerUpTypes.Length)
+        {
+            for (int i = 0; i < DefaultEditorPowerUpAssetPaths.Length; i++)
+            {
+                PowerUpData asset = UnityEditor.AssetDatabase.LoadAssetAtPath<PowerUpData>(DefaultEditorPowerUpAssetPaths[i]);
+                if (asset != null && !sharedCatalogByType.ContainsKey(asset.PowerUpType))
+                    sharedCatalogByType[asset.PowerUpType] = asset;
+            }
+        }
+#endif
     }
 
     public bool IsEffectActive(PowerUpType type)

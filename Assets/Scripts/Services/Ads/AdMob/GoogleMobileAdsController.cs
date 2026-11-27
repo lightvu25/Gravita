@@ -44,6 +44,14 @@ namespace GoogleMobileAds.Samples
         /// </summary>
         public static bool AnyFullScreenAdShowing { get; set; }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ResetStaticState()
+        {
+            _isInitialized = null;
+            OnInitialized = null;
+            AnyFullScreenAdShowing = false;
+        }
+
         // Helper class that implements consent using the
         // Google User Messaging Platform (UMP) Unity plugin.
         [SerializeField, Tooltip("Controller for the Google User Messaging Platform (UMP) Unity plugin.")]

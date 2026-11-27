@@ -14,6 +14,16 @@ public static class AchievementService
     private static bool claimInProgress;
     private static bool eventsForwarded;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        MissionService.OnMissionProgressChanged -= HandleMissionProgressChanged;
+        eventsForwarded = false;
+        claimInProgress = false;
+        OnAchievementProgressChanged = null;
+        OnAchievementRewardClaimed = null;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     public static void EnsureInitialized()
     {

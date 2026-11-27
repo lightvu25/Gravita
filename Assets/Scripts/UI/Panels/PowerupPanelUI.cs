@@ -93,6 +93,7 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
 
     private void Awake()
     {
+        PowerUpController.RegisterCatalogAssets(powerUpAssets);
         ConfigureHorizontalScrollContainer(rowContainer);
         ConfigureHorizontalScrollContainer(upgradeContainer);
         ConfigureHorizontalScrollContainer(skinContainer);
@@ -737,28 +738,6 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
 
     private PowerUpData FindPowerUpData(string skillId)
     {
-        if (string.IsNullOrEmpty(skillId))
-            return null;
-
-        if (powerUpAssets != null)
-        {
-            for (int i = 0; i < powerUpAssets.Length; i++)
-            {
-                PowerUpData asset = powerUpAssets[i];
-                if (asset == null)
-                    continue;
-
-                string assetSkillId = PowerUpController.GetPowerUpId(asset.PowerUpType);
-                if (string.Equals(asset.Id, skillId, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(assetSkillId, skillId, StringComparison.OrdinalIgnoreCase))
-                {
-                    return asset;
-                }
-            }
-        }
-
-        return PowerUpController.Instance != null
-            ? PowerUpController.Instance.GetPowerUpData(skillId)
-            : null;
+        return PowerUpController.ResolveCatalogPowerUpData(skillId, powerUpAssets);
     }
 }

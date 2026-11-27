@@ -22,6 +22,14 @@ public class RewardService : MonoBehaviour
 
     private static bool isExecutingTransaction;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        Instance = null;
+        OnTransactionExecuted = null;
+        isExecutingTransaction = false;
+    }
+
     private void Awake()
     {
         if (Instance != null && Instance != this)

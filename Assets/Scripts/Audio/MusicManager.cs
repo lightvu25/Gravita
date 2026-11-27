@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using DG.Tweening;
 using UnityEngine;
 using UnityEngine.Audio;
@@ -50,11 +51,24 @@ public class MusicManager : MonoBehaviour
     private Coroutine musicCrossfadeCoroutine;
     private Coroutine ambientCrossfadeCoroutine;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        Instance = null;
+        musicTime = 0f;
+        musicVolume = 4;
+        previousMusicVolume = 4;
+    }
+
     private void Awake()
     {
         if (Instance != null && Instance != this)
         {
-            Destroy(gameObject);
+            Instance.AdoptMissingReferencesFrom(this);
+            if (Application.isPlaying)
+                Destroy(gameObject);
+            else
+                DestroyImmediate(gameObject);
             return;
         }
 
@@ -76,6 +90,102 @@ public class MusicManager : MonoBehaviour
             musicSource.time = musicTime;
 
         SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    public void AdoptMissingReferencesFrom(MusicManager donor)
+    {
+        if (donor == null || ReferenceEquals(donor, this))
+            return;
+
+        bool mixerAdopted = false;
+        if (audioMixer == null && donor.audioMixer != null)
+        {
+            audioMixer = donor.audioMixer;
+            mixerAdopted = true;
+        }
+
+        if (musicMixerGroup == null && donor.musicMixerGroup != null)
+        {
+            musicMixerGroup = donor.musicMixerGroup;
+            if (musicSource != null) musicSource.outputAudioMixerGroup = musicMixerGroup;
+            if (ambientSource != null) ambientSource.outputAudioMixerGroup = musicMixerGroup;
+        }
+
+        if (string.IsNullOrWhiteSpace(musicVolumeParam) && !string.IsNullOrWhiteSpace(donor.musicVolumeParam))
+        {
+            musicVolumeParam = donor.musicVolumeParam;
+            mixerAdopted = true;
+        }
+
+        if (mixerAdopted)
+            ApplyMixerVolume();
+
+        bool entriesAdopted = false;
+        if (donor.sceneMusicEntries != null && donor.sceneMusicEntries.Length > 0)
+        {
+            if (sceneMusicEntries == null || sceneMusicEntries.Length == 0)
+            {
+                sceneMusicEntries = (SceneMusicEntry[])donor.sceneMusicEntries.Clone();
+                entriesAdopted = true;
+            }
+            else
+            {
+                var merged = new List<SceneMusicEntry>(sceneMusicEntries);
+                for (int i = 0; i < donor.sceneMusicEntries.Length; i++)
+                {
+                    SceneMusicEntry donorEntry = donor.sceneMusicEntries[i];
+                    if (string.IsNullOrWhiteSpace(donorEntry.sceneName))
+                        continue;
+
+                    int existingIndex = -1;
+                    for (int j = 0; j < merged.Count; j++)
+                    {
+                        if (string.Equals(merged[j].sceneName, donorEntry.sceneName, StringComparison.Ordinal))
+                        {
+                            existingIndex = j;
+                            break;
+                        }
+                    }
+
+                    if (existingIndex < 0)
+                    {
+                        merged.Add(donorEntry);
+                        entriesAdopted = true;
+                    }
+                    else
+                    {
+                        SceneMusicEntry existing = merged[existingIndex];
+                        bool updated = false;
+                        if (existing.musicClip == null && donorEntry.musicClip != null)
+                        {
+                            existing.musicClip = donorEntry.musicClip;
+                            updated = true;
+                        }
+                        if (existing.ambientClip == null && donorEntry.ambientClip != null)
+                        {
+                            existing.ambientClip = donorEntry.ambientClip;
+                            updated = true;
+                        }
+                        if (existing.fadeDuration <= 0f && donorEntry.fadeDuration > 0f)
+                        {
+                            existing.fadeDuration = donorEntry.fadeDuration;
+                            updated = true;
+                        }
+                        if (updated)
+                        {
+                            merged[existingIndex] = existing;
+                            entriesAdopted = true;
+                        }
+                    }
+                }
+
+                if (entriesAdopted)
+                    sceneMusicEntries = merged.ToArray();
+            }
+        }
+
+        if (entriesAdopted && isActiveAndEnabled && (musicSource == null || !musicSource.isPlaying))
+            OnSceneLoaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);
     }
 
     private void OnDestroy()
@@ -282,6 +392,6 @@ public class MusicManager : MonoBehaviour
 
         float targetVolume = isDucking ? 0.3f : 1f;
         musicSource.DOKill();
-        musicSource.DOFade(targetVolume, 0.5f).SetUpdate(true);
+        musicSource.DOFade(targetVolume, 0.5f).SetUpdate(true).SetLink(gameObject);
     }
 }

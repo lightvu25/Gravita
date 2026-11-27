@@ -48,6 +48,33 @@ public class ObjectPoolManager : MonoBehaviour
 
     public static ObjectPoolManager Instance { get; private set; }
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    public static void ResetStaticState()
+    {
+        if (sceneHookRegistered)
+        {
+            SceneManager.sceneUnloaded -= HandleSceneUnloaded;
+            sceneHookRegistered = false;
+        }
+
+        if (ObjectPools != null)
+            ObjectPools.Clear();
+        else
+            ObjectPools = new List<PooledObjectInfo>();
+
+        poolsByPrefabId.Clear();
+        instanceToPool.Clear();
+
+        objectPoolEmptyHolder = null;
+        particlesEmpty = null;
+        gameObjectsEmpty = null;
+        lootEmpty = null;
+        enemiesEmpty = null;
+        uiEmpty = null;
+        projectilesEmpty = null;
+        Instance = null;
+    }
+
     private void Awake()
     {
         if (Instance == null)

@@ -1,10 +1,9 @@
 using System.Collections;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 /// <summary>
 /// LoadingScene controller — plays a UI <see cref="Animator"/> while asynchronously
-/// loading <see cref="SceneLoader.TargetScene"/> and pauses it once the scene is ready.
+/// loading the target scene coordinated by <see cref="SceneLoader"/> and pauses it once ready.
 /// </summary>
 public class LoadingScreen : MonoBehaviour
 {
@@ -31,24 +30,25 @@ public class LoadingScreen : MonoBehaviour
         // One frame so the Animator's initial pose renders before async loading starts.
         yield return null;
 
-        AsyncOperation operation = SceneManager.LoadSceneAsync(SceneLoader.TargetScene);
-        if (operation == null)
+        if (!SceneLoader.BeginIntermediateDestinationLoad(out ISceneLoadOperation operation) || operation == null)
         {
             StopAnimation();
             yield break;
         }
 
-        operation.allowSceneActivation = false;
-        float elapsed = 0f;
+        if (!SceneLoader.IsDestinationActivationForced)
+            operation.AllowSceneActivation = false;
 
-        while (operation.progress < 0.9f || elapsed < minDisplayTime)
+        float elapsed = 0f;
+        while (!SceneLoader.IsDestinationActivationForced &&
+               (operation.Progress < 0.9f || elapsed < minDisplayTime))
         {
             elapsed += Time.unscaledDeltaTime;
             yield return null;
         }
 
         StopAnimation();
-        operation.allowSceneActivation = true;
+        operation.AllowSceneActivation = true;
     }
 
     private void StopAnimation()
