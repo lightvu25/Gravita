@@ -85,6 +85,7 @@
     <Compile Include="Assets\Scripts\Editor\PlayerAnimationAssetBootstrap.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\MazeGen\MazePreviewStateTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\MazeGen\MazeValidatorTests.cs" />
+    <Compile Include="Assets\Scripts\Editor\PersistentRootPrefabBuilder.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\SceneSplitPhase1ContractTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\Economy\CampaignEconomyTests.cs" />
     <Compile Include="Assets\Scripts\Editor\Tests\GameplayPerformanceOptimizationTests.cs" />

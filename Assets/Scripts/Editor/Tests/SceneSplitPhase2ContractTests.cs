@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
 using Firebase.Analytics;
 using GoogleMobileAds.Samples;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 /// <summary>
@@ -574,6 +576,126 @@ public class SceneSplitPhase2ContractTests : EconomyTestHarnessBase
 
         Assert.AreEqual(2, spy.CountEvents(AnalyticsEvents.LevelCompleted));
         Assert.AreEqual(2, SaveManager.loadProfile().interstitialCompletedLevelsSinceLastAd);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    //  TASK-09: PersistentRoot.prefab Structural & Reference Audit
+    // ─────────────────────────────────────────────────────────────
+
+    [Test]
+    public void Task09_PersistentRootPrefab_ExistsOutsideResources_Has4InactiveContainers_18Services_ZeroCloudAndZeroNullDatabases()
+    {
+        GameObject prefab = PersistentRootPrefabBuilder.EnsurePrefabExists();
+        Assert.IsNotNull(prefab, "PersistentRoot.prefab must exist at Assets/Prefabs/Manager/PersistentRoot.prefab.");
+        Assert.IsTrue(File.Exists(PersistentRoot.DefaultPrefabAssetPath));
+        Assert.IsFalse(PersistentRoot.DefaultPrefabAssetPath.StartsWith("Assets/Resources/", StringComparison.OrdinalIgnoreCase));
+
+        if (Directory.Exists("Assets/Resources"))
+        {
+            string[] leakedResourcePrefabs = Directory.GetFiles("Assets/Resources", "*PersistentRoot*.prefab", SearchOption.AllDirectories);
+            Assert.AreEqual(0, leakedResourcePrefabs.Length, "PersistentRoot must never be stored under Assets/Resources/.");
+        }
+
+        Assert.IsTrue(prefab.activeSelf, "PersistentRoot prefab root must remain active.");
+
+        PersistentRoot root = prefab.GetComponent<PersistentRoot>();
+        Assert.IsNotNull(root);
+        Assert.IsNotNull(root.AudioSystemsContainer);
+        Assert.IsNotNull(root.InputContainer);
+        Assert.IsNotNull(root.CoreServicesContainer);
+        Assert.IsNotNull(root.AdsAndAnalyticsContainer);
+
+        Assert.IsFalse(root.AudioSystemsContainer.activeSelf, "AudioSystems child container must be serialized inactive.");
+        Assert.IsFalse(root.InputContainer.activeSelf, "Input child container must be serialized inactive.");
+        Assert.IsFalse(root.CoreServicesContainer.activeSelf, "CoreServices child container must be serialized inactive.");
+        Assert.IsFalse(root.AdsAndAnalyticsContainer.activeSelf, "AdsAndAnalytics child container must be serialized inactive.");
+
+        IPersistentManagedService[] services = prefab.GetComponentsInChildren<IPersistentManagedService>(true);
+        Assert.AreEqual(18, services.Length, "PersistentRoot.prefab must host exactly 18 IPersistentManagedService components.");
+
+        Assert.AreEqual(0, prefab.GetComponentsInChildren<Canvas>(true).Length, "PersistentRoot.prefab must remain non-UI.");
+        Assert.AreEqual(0, prefab.GetComponentsInChildren<RectTransform>(true).Length, "PersistentRoot.prefab must contain zero RectTransforms.");
+
+        // DECISION-06=B: Standalone Cloud & excluded legacy types must not live inside PersistentRoot.prefab.
+        Assert.IsNull(prefab.GetComponentInChildren<FirebaseService>(true));
+        Assert.IsNull(prefab.GetComponentInChildren<PlayGamesService>(true));
+        Assert.IsNull(prefab.GetComponentInChildren<ProfileCloudSyncService>(true));
+#pragma warning disable CS0618
+        Assert.IsNull(prefab.GetComponentInChildren<GameSession>(true));
+        Assert.IsNull(prefab.GetComponentInChildren<GameDataManager>(true));
+        Assert.IsNull(prefab.GetComponentInChildren<GameManager>(true));
+#pragma warning restore CS0618
+        Assert.IsNull(prefab.GetComponentInChildren<DailyRewardService>(true));
+        Assert.IsNull(prefab.GetComponentInChildren<ScreenTransition>(true));
+        Assert.IsNull(prefab.GetComponentInChildren<ObjectPoolManager>(true));
+
+        // Verify all required ScriptableObjects, Mixers, AdMob refs, and fallback tables are populated.
+        SoundManager sound = prefab.GetComponentInChildren<SoundManager>(true);
+        Assert.IsNotNull(sound);
+        Assert.IsNotNull(sound.Config);
+        Assert.IsNotNull(sound.SfxMixerGroup);
+        AssertSerializedArraySize(sound, "sfxPool", 10);
+
+        MusicManager music = prefab.GetComponentInChildren<MusicManager>(true);
+        Assert.IsNotNull(music);
+        AssertSerializedObjectRefNotNull(music, "musicSource");
+        AssertSerializedObjectRefNotNull(music, "ambientSource");
+        AssertSerializedObjectRefNotNull(music, "musicMixerGroup");
+        AssertSerializedArraySize(music, "sceneMusicEntries", 3);
+
+        GameInput input = prefab.GetComponentInChildren<GameInput>(true);
+        Assert.IsNotNull(input);
+        AssertSerializedObjectRefNotNull(input, "inputConfig");
+
+        EconomyManager economy = prefab.GetComponentInChildren<EconomyManager>(true);
+        Assert.IsNotNull(economy);
+        AssertSerializedObjectRefNotNull(economy, "balanceConfig");
+
+        ProgressionManager progression = prefab.GetComponentInChildren<ProgressionManager>(true);
+        Assert.IsNotNull(progression);
+        Assert.IsNotNull(progression.Database);
+
+        CosmeticService cosmetic = prefab.GetComponentInChildren<CosmeticService>(true);
+        Assert.IsNotNull(cosmetic);
+        Assert.IsNotNull(cosmetic.Database);
+
+        IAPManager iap = prefab.GetComponentInChildren<IAPManager>(true);
+        Assert.IsNotNull(iap);
+        Assert.IsNotNull(iap.Catalog);
+
+        ShopManager shop = prefab.GetComponentInChildren<ShopManager>(true);
+        Assert.IsNotNull(shop);
+        Assert.IsNotNull(shop.Database);
+
+        BlindBoxService blindBox = prefab.GetComponentInChildren<BlindBoxService>(true);
+        Assert.IsNotNull(blindBox);
+        Assert.IsNotNull(blindBox.LootPack);
+        AssertSerializedArraySize(blindBox, "rewardTable", 5);
+
+        GoogleMobileAdsController adsController = prefab.GetComponentInChildren<GoogleMobileAdsController>(true);
+        Assert.IsNotNull(adsController);
+        AssertSerializedObjectRefNotNull(adsController, "_consentController");
+
+        GoogleMobileAdsInterstitialService interstitial = prefab.GetComponentInChildren<GoogleMobileAdsInterstitialService>(true);
+        Assert.IsNotNull(interstitial);
+        var interstitialSo = new SerializedObject(interstitial);
+        Assert.IsFalse(interstitialSo.FindProperty("showOnReturnToMap").boolValue, "Legacy showOnReturnToMap must be disabled.");
+    }
+
+    private static void AssertSerializedObjectRefNotNull(UnityEngine.Object target, string propertyName)
+    {
+        var so = new SerializedObject(target);
+        SerializedProperty prop = so.FindProperty(propertyName);
+        Assert.IsNotNull(prop, $"Expected property '{propertyName}' on {target.GetType().Name}.");
+        Assert.IsNotNull(prop.objectReferenceValue, $"Expected '{target.GetType().Name}.{propertyName}' to be assigned in PersistentRoot.prefab.");
+    }
+
+    private static void AssertSerializedArraySize(UnityEngine.Object target, string propertyName, int expectedSize)
+    {
+        var so = new SerializedObject(target);
+        SerializedProperty prop = so.FindProperty(propertyName);
+        Assert.IsNotNull(prop, $"Expected array property '{propertyName}' on {target.GetType().Name}.");
+        Assert.AreEqual(expectedSize, prop.arraySize, $"Unexpected size for '{target.GetType().Name}.{propertyName}'.");
     }
 
     private sealed class SpyAnalyticsProvider : IAnalyticsProvider
