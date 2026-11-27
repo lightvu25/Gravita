@@ -208,7 +208,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
     public void Hide() => CloseCoinBonus();
 
     /// <summary>
-    /// Opens the <see cref="CoinUI"/> popup (<see cref="UIPanelType.CoinBonus"/>) for a chest coin reward.
+    /// Opens the <see cref="CoinUI"/> popup (<see cref="UIPanelType.Reward"/>) for a chest coin reward.
     /// </summary>
     public static bool TryShowCoinRewardPopup(int coinAmount, bool alreadyGrantedBase = true)
     {
@@ -221,7 +221,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
     }
 
     /// <summary>
-    /// Opens the <see cref="CoinUI"/> popup (<see cref="UIPanelType.CoinBonus"/>) to display all
+    /// Opens the <see cref="CoinUI"/> popup (<see cref="UIPanelType.Reward"/>) to display all
     /// reward entries simultaneously and invokes <paramref name="onClosedCallback"/> when finished.
     /// </summary>
     public static bool TryShowRewardPopup(
@@ -276,7 +276,7 @@ public class CoinUI : MonoBehaviour, IUIPanel
     {
         CoinUI coinPanel = null;
         if (UIManager.Instance != null)
-            coinPanel = UIManager.Instance.GetPanel<CoinUI>(UIPanelType.CoinBonus);
+            coinPanel = UIManager.Instance.GetPanel<CoinUI>(UIPanelType.Reward);
 
         if (coinPanel == null)
             coinPanel = FindAnyObjectByType<CoinUI>(FindObjectsInactive.Include);
@@ -289,10 +289,10 @@ public class CoinUI : MonoBehaviour, IUIPanel
         if (coinPanel == null)
             return;
 
-        if (UIManager.Instance != null && UIManager.Instance.IsPanelRegistered(UIPanelType.CoinBonus))
+        if (UIManager.Instance != null && UIManager.Instance.IsPanelRegistered(UIPanelType.Reward))
         {
-            if (!UIManager.Instance.IsPanelOpen(UIPanelType.CoinBonus))
-                UIManager.Instance.PushPopup(UIPanelType.CoinBonus);
+            if (!UIManager.Instance.IsPanelOpen(UIPanelType.Reward))
+                UIManager.Instance.PushPopup(UIPanelType.Reward);
             else
                 coinPanel.OpenCoinBonus();
         }
@@ -1303,8 +1303,8 @@ public class CoinUI : MonoBehaviour, IUIPanel
 
     private void CloseThroughManagerOrSelf()
     {
-        if (UIManager.Instance != null && UIManager.Instance.IsPanelOpen(UIPanelType.CoinBonus))
-            UIManager.Instance.ClosePanelIfOpen(UIPanelType.CoinBonus);
+        if (UIManager.Instance != null && UIManager.Instance.IsPanelOpen(UIPanelType.Reward))
+            UIManager.Instance.ClosePanelIfOpen(UIPanelType.Reward);
         else
             CloseCoinBonus();
     }

@@ -18,7 +18,7 @@ public enum UIPanelType
     Setting,
     Login,
     DailyReward,
-    CoinBonus,
+    Reward,
     Runner,
     Revive,
     Achievement,

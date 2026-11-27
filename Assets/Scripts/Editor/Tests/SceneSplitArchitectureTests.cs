@@ -416,7 +416,7 @@ public class SceneSplitArchitectureTests : EconomyTestHarnessBase
         {
             UIPanelType.MainMenu, UIPanelType.Map, UIPanelType.Event, UIPanelType.Shop,
             UIPanelType.Powerups, UIPanelType.Mission, UIPanelType.Setting, UIPanelType.Login,
-            UIPanelType.CoinBonus, UIPanelType.Runner, UIPanelType.Multiplayer, UIPanelType.BlindBox,
+            UIPanelType.Reward, UIPanelType.Runner, UIPanelType.Multiplayer, UIPanelType.BlindBox,
             UIPanelType.Achievement, UIPanelType.EventDetail
         };
         AssertExactMappings(uiManager, expectedTypes);
@@ -427,7 +427,7 @@ public class SceneSplitArchitectureTests : EconomyTestHarnessBase
         var expectedTypes = new HashSet<UIPanelType>
         {
             UIPanelType.GameplayHUD, UIPanelType.Pause, UIPanelType.Result,
-            UIPanelType.Revive, UIPanelType.CoinBonus
+            UIPanelType.Revive, UIPanelType.Reward
         };
         AssertExactMappings(uiManager, expectedTypes);
     }

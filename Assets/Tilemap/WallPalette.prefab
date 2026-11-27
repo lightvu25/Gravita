@@ -177,7 +177,7 @@ GameObject:
   - component: {fileID: 7795249026182764390}
   - component: {fileID: 1604969205807521768}
   m_Layer: 0
-  m_Name: GroundPalette
+  m_Name: WallPalette
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

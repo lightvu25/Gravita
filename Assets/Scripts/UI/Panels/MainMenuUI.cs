@@ -579,7 +579,7 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
         GameHaptics.Play(HapticEvent.UISelect);
         UIAudio.Play(UISoundType.ButtonClick);
         if (UIManager.Instance != null)
-            UIManager.Instance.PushPopup(UIPanelType.CoinBonus);
+            UIManager.Instance.PushPopup(UIPanelType.Reward);
     }
 
     private void OnBlindBoxClicked()

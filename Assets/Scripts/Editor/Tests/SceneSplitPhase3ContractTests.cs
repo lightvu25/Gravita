@@ -245,7 +245,7 @@ public class SceneSplitPhase3ContractTests : EconomyTestHarnessBase
             new UIManager.UIPanelMapping { panelType = UIPanelType.Runner, panelObject = runnerGo, layer = UILayer.Screen },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Event, panelObject = eventGo, layer = UILayer.Screen },
             new UIManager.UIPanelMapping { panelType = UIPanelType.EventDetail, panelObject = detailGo, layer = UILayer.Popup },
-            new UIManager.UIPanelMapping { panelType = UIPanelType.CoinBonus, panelObject = coinBonusGo, layer = UILayer.Popup }
+            new UIManager.UIPanelMapping { panelType = UIPanelType.Reward, panelObject = coinBonusGo, layer = UILayer.Popup }
         });
 
         InvokeLifecycleIfPresent(uiMgr, "Awake");
@@ -386,7 +386,7 @@ public class SceneSplitPhase3ContractTests : EconomyTestHarnessBase
         Assert.IsTrue(uiMgr.IsPanelOpen(UIPanelType.EventDetail));
         Assert.AreSame(activeEvt, detailPopupUI.BoundEvent);
         Assert.IsTrue(coinBonusGo.activeSelf, "Non-empty PendingEventCompletionBonus should trigger RewardPopup.");
-        uiMgr.ClosePanelIfOpen(UIPanelType.CoinBonus);
+        uiMgr.ClosePanelIfOpen(UIPanelType.Reward);
         uiMgr.ClosePanelIfOpen(UIPanelType.EventDetail);
 
         // 3d: Expired EventDetail degrades gracefully to Event screen WITHOUT opening EventDetailPopupUI, still shows bonus

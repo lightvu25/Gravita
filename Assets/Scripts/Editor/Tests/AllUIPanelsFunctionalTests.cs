@@ -275,7 +275,7 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
             new UIManager.UIPanelMapping { panelType = UIPanelType.Achievement, panelObject = achGo, layer = UILayer.Screen, disableGlitchBackdrop = true },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Event, panelObject = eventGo, layer = UILayer.Screen },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Mission, panelObject = missionGo, layer = UILayer.Popup },
-            new UIManager.UIPanelMapping { panelType = UIPanelType.CoinBonus, panelObject = coinBonusGo, layer = UILayer.Popup },
+            new UIManager.UIPanelMapping { panelType = UIPanelType.Reward, panelObject = coinBonusGo, layer = UILayer.Popup },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Login, panelObject = loginGo, layer = UILayer.Popup },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Pause, panelObject = pauseGo, layer = UILayer.Popup, freezeTime = true },
             new UIManager.UIPanelMapping { panelType = UIPanelType.Result, panelObject = resultGo, layer = UILayer.Popup },
@@ -313,7 +313,7 @@ public class AllUIPanelsFunctionalTests : EconomyTestHarnessBase
         {
             UIPanelType.Achievement,
             UIPanelType.Mission,
-            UIPanelType.CoinBonus,
+            UIPanelType.Reward,
             UIPanelType.Login,
             UIPanelType.Pause,
             UIPanelType.Result,
