@@ -79,6 +79,7 @@ public class MissionPanelUI : MonoBehaviour, IUIPanel
     private bool buttonsBound;
     private bool subscribed;
     private bool isAnimatingRowClaim;
+    private bool hasRenderedOnce;
 
     public MissionCategory SelectedCategory => selectedCategory;
     public int SelectedDayIndex => selectedDayIndex;
@@ -115,6 +116,7 @@ public class MissionPanelUI : MonoBehaviour, IUIPanel
 
     private void OnDisable()
     {
+        hasRenderedOnce = false;
         Unsubscribe();
     }
 
@@ -202,6 +204,9 @@ public class MissionPanelUI : MonoBehaviour, IUIPanel
             MissionCategory captured = tab.category;
             UnityEngine.Events.UnityAction action = () =>
             {
+                if (hasRenderedOnce && selectedCategory == captured)
+                    return;
+
                 GameHaptics.Play(HapticEvent.UISelect);
                 SelectCategory(captured);
             };
@@ -321,8 +326,17 @@ public class MissionPanelUI : MonoBehaviour, IUIPanel
             if (widget == null) continue;
 
             int day = widget.DayIndex >= 1 && widget.DayIndex <= 7 ? widget.DayIndex : (i + 1);
-            widget.Bind(day, SelectDay);
+            widget.Bind(day, OnDayTabClicked);
         }
+    }
+
+    private void OnDayTabClicked(int dayIndex)
+    {
+        int clamped = Mathf.Clamp(dayIndex, 1, 7);
+        if (hasRenderedOnce && selectedDayIndex == clamped)
+            return;
+
+        SelectDay(dayIndex);
     }
 
     public void SelectCategory(MissionCategory category, bool playSound = true)
@@ -335,6 +349,7 @@ public class MissionPanelUI : MonoBehaviour, IUIPanel
         RefreshWeeklyProgressBar();
         RefreshDayTabs();
         RefreshList();
+        hasRenderedOnce = true;
     }
 
     public void SelectDay(int dayIndex)
@@ -350,6 +365,7 @@ public class MissionPanelUI : MonoBehaviour, IUIPanel
         UIAudio.Play(UISoundType.TabSwitch);
         RefreshDayTabs();
         RefreshList();
+        hasRenderedOnce = true;
     }
 
     public void RefreshAll()
@@ -363,6 +379,7 @@ public class MissionPanelUI : MonoBehaviour, IUIPanel
         RefreshWeeklyProgressBar();
         RefreshDayTabs();
         RefreshList();
+        hasRenderedOnce = true;
     }
 
     public void RefreshCategoryTabs()

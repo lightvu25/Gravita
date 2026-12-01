@@ -49,6 +49,7 @@ public partial class GameInput : MonoBehaviour, IPersistentManagedService
     {
         Instance = null;
         KeyLookupCache.Clear();
+        ResetMobileStaticState();
     }
 
     public KeyCode InteractKey => inputConfig != null ? inputConfig.InteractKey : KeyCode.F;

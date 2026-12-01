@@ -714,12 +714,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: be6abd8074ad21241bf1da0e6fa4c87d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UIPanelAnimator
-  mode: 2
+  mode: 5
   playOnEnable: 1
-  glitchEffectPrefab: {fileID: 0}
-  glitchSpawnParent: {fileID: 0}
-  showDuration: 0.3
-  hideDuration: 0.2
+  glitchEffectPrefab: {fileID: 8642067459805090636, guid: 1a68320091751f14bb79c681544f0622, type: 3}
+  glitchSpawnParent: {fileID: 918527393}
+  clampGlitchToDuration: 1
+  showDuration: 0.1
+  hideDuration: 0.01
   showDelay: 0
   showEase: 27
   hideEase: 5

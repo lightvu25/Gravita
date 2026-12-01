@@ -73,8 +73,10 @@ public partial class GameInput
         mobilePressed.Clear();
         mobileReleased.Clear();
         mobileHeld.Clear();
-        mobilePressed.UnionWith(pendingPresses);
-        mobileReleased.UnionWith(pendingReleases);
+        foreach (MobileInputAction action in pendingPresses)
+            mobilePressed.Add(action);
+        foreach (MobileInputAction action in pendingReleases)
+            mobileReleased.Add(action);
         pendingPresses.Clear();
         pendingReleases.Clear();
         foreach (MobileInputAction action in mobileButtons.Values) mobileHeld.Add(action);
@@ -159,12 +161,34 @@ public partial class GameInput
             : new Vector2(0f, Mathf.Sign(delta.y));
     }
 
+    private static readonly List<RaycastResult> uiRaycastResultsBuffer = new List<RaycastResult>(8);
+    private static EventSystem cachedRaycastEventSystem;
+    private static PointerEventData cachedPointerEventData;
+
+    private static void ResetMobileStaticState()
+    {
+        uiRaycastResultsBuffer.Clear();
+        cachedRaycastEventSystem = null;
+        cachedPointerEventData = null;
+    }
+
     private static bool IsPointerOverUI(Vector2 screenPos)
     {
-        if (EventSystem.current == null) return false;
-        var eventData = new PointerEventData(EventSystem.current) { position = screenPos };
-        var results = new List<RaycastResult>();
-        EventSystem.current.RaycastAll(eventData, results);
-        return results.Count > 0;
+        EventSystem currentEventSystem = EventSystem.current;
+        if (currentEventSystem == null) return false;
+
+        if (!ReferenceEquals(cachedRaycastEventSystem, currentEventSystem) || cachedPointerEventData == null)
+        {
+            cachedRaycastEventSystem = currentEventSystem;
+            cachedPointerEventData = new PointerEventData(currentEventSystem);
+        }
+
+        cachedPointerEventData.Reset();
+        cachedPointerEventData.position = screenPos;
+        uiRaycastResultsBuffer.Clear();
+        currentEventSystem.RaycastAll(cachedPointerEventData, uiRaycastResultsBuffer);
+        bool overUi = uiRaycastResultsBuffer.Count > 0;
+        uiRaycastResultsBuffer.Clear();
+        return overUi;
     }
 }

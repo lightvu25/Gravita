@@ -5,44 +5,48 @@ using UnityEngine.UI;
 [RequireComponent(typeof(Image))]
 public class PooledGlitchTransitionEffect : MonoBehaviour
 {
-    [Header("Glitch Sprite Frames")]
-    [SerializeField] private Image targetImage;
-    [Tooltip("Sprite frames played sequentially once before returning to the Object Pool.")]
-    [SerializeField] private Sprite[] frames;
-    [SerializeField, Min(1f)] private float framesPerSecond = 24f;
+    [Header("Animator")]
+    [Tooltip("Animator playing the glitch clip. Auto-resolved on this GameObject if left empty.")]
+    [SerializeField] private Animator targetAnimator;
+    [Tooltip("Optional Animator state name on Layer 0 to restart from t=0. Leave empty to replay the default entry state.")]
+    [SerializeField] private string animatorStateName = "";
+    [Tooltip("Forces Animator.updateMode = UnscaledTime so the glitch still plays when Time.timeScale == 0 (e.g. Pause).")]
+    [SerializeField] private bool forceUnscaledAnimatorTime = true;
+    [Tooltip("Fallback duration (seconds) if UIPanelAnimator does not override duration and the Animator clip length is unavailable.")]
+    [SerializeField, Min(0.01f)] private float defaultDuration = 0.35f;
 
     [Header("Layout Options")]
-    [Tooltip("Keep true for full-screen or full-panel stretched overlays; set false if using native sprite size.")]
+    [SerializeField] private Image targetImage;
+    [Tooltip("Keep true for full-screen or full-panel stretched overlays.")]
     [SerializeField] private bool stretchFullScreen = true;
-    [Tooltip("When true (and stretchFullScreen is false), calls SetNativeSize() on each frame.")]
-    [SerializeField] private bool setNativeSizePerFrame = false;
 
-    private int currentFrame;
-    private float timer;
+    private float elapsedTime;
+    private float activeDuration;
     private bool isPlaying;
     private Action onCompleteCallback;
 
     public Image TargetImage => targetImage != null ? targetImage : (targetImage = GetComponent<Image>());
-    public Sprite[] Frames
+    public Animator TargetAnimator => targetAnimator != null ? targetAnimator : (targetAnimator = GetComponent<Animator>());
+
+    public float DefaultDuration
     {
-        get => frames;
-        set => frames = value;
+        get => defaultDuration;
+        set => defaultDuration = Mathf.Max(0.01f, value);
     }
 
-    public float FramesPerSecond
-    {
-        get => framesPerSecond;
-        set => framesPerSecond = Mathf.Max(1f, value);
-    }
+    public float ActiveDuration => activeDuration;
+    public float ElapsedTime => elapsedTime;
+    public bool IsPlaying => isPlaying;
 
     /// <summary>
     /// Spawns a <see cref="PooledGlitchTransitionEffect"/> from <see cref="ObjectPoolManager"/> (<see cref="ObjectPoolManager.PoolType.UI"/>)
-    /// and plays its frame animation once before automatically returning it to the pool.
+    /// and plays its Animator state until <paramref name="durationOverride"/> (or clip duration) elapses before returning it to the pool.
     /// </summary>
     public static PooledGlitchTransitionEffect SpawnAndPlay(
         PooledGlitchTransitionEffect prefab,
         Transform parent,
-        Action onComplete = null)
+        Action onComplete = null,
+        float durationOverride = -1f)
     {
         if (prefab == null)
         {
@@ -64,7 +68,7 @@ public class PooledGlitchTransitionEffect : MonoBehaviour
         }
 
         instance.transform.SetAsLastSibling();
-        instance.Play(onComplete);
+        instance.Play(onComplete, durationOverride);
         return instance;
     }
 
@@ -75,6 +79,12 @@ public class PooledGlitchTransitionEffect : MonoBehaviour
 
         if (targetImage != null)
             targetImage.raycastTarget = false;
+
+        if (targetAnimator == null)
+            targetAnimator = GetComponent<Animator>();
+
+        if (forceUnscaledAnimatorTime && targetAnimator != null)
+            targetAnimator.updateMode = AnimatorUpdateMode.UnscaledTime;
     }
 
     private void OnEnable()
@@ -84,43 +94,75 @@ public class PooledGlitchTransitionEffect : MonoBehaviour
             StretchFullScreen(rt);
         }
 
-        if (!isPlaying && frames != null && frames.Length > 0)
+        if (forceUnscaledAnimatorTime && TargetAnimator != null)
         {
-            Play(null);
+            TargetAnimator.updateMode = AnimatorUpdateMode.UnscaledTime;
         }
     }
 
     private void OnDisable()
     {
         isPlaying = false;
+        elapsedTime = 0f;
         onCompleteCallback = null;
     }
 
-    public void Play(Action onComplete = null)
+    public void Play(Action onComplete = null, float durationOverride = -1f, bool autoCompleteInEditMode = true)
     {
         onCompleteCallback = onComplete;
-        currentFrame = 0;
-        timer = 0f;
+        elapsedTime = 0f;
 
         if (stretchFullScreen && transform is RectTransform rt)
         {
             StretchFullScreen(rt);
         }
 
-        if (frames == null || frames.Length == 0 || TargetImage == null)
+        if (TargetImage != null)
         {
-            CompleteAndReturnToPool();
-            return;
+            TargetImage.enabled = true;
+            TargetImage.raycastTarget = false;
         }
 
+        Animator anim = TargetAnimator;
+        if (anim != null)
+        {
+            if (forceUnscaledAnimatorTime)
+                anim.updateMode = AnimatorUpdateMode.UnscaledTime;
+            anim.enabled = true;
+
+            if (anim.runtimeAnimatorController != null && anim.isActiveAndEnabled)
+            {
+                if (!string.IsNullOrEmpty(animatorStateName))
+                    anim.Play(animatorStateName, 0, 0f);
+                else
+                    anim.Play(0, 0, 0f);
+                anim.Update(0f);
+            }
+        }
+
+        activeDuration = ResolvePlaybackDuration(durationOverride, anim);
         isPlaying = true;
-        TargetImage.enabled = true;
-        ApplyFrame(0);
 
-        if (!Application.isPlaying)
+        if (!Application.isPlaying && autoCompleteInEditMode)
         {
             CompleteAndReturnToPool();
         }
+    }
+
+    private float ResolvePlaybackDuration(float durationOverride, Animator anim)
+    {
+        if (durationOverride > 0f)
+            return durationOverride;
+
+        if (anim != null && anim.runtimeAnimatorController != null && anim.isActiveAndEnabled)
+        {
+            AnimatorStateInfo stateInfo = anim.GetCurrentAnimatorStateInfo(0);
+            float effectiveSpeed = Mathf.Abs(stateInfo.speed * stateInfo.speedMultiplier);
+            if (stateInfo.length > 0.001f)
+                return stateInfo.length / Mathf.Max(0.01f, effectiveSpeed);
+        }
+
+        return Mathf.Max(0.01f, defaultDuration);
     }
 
     private void Update()
@@ -128,61 +170,41 @@ public class PooledGlitchTransitionEffect : MonoBehaviour
         if (!isPlaying)
             return;
 
-        if (frames == null || frames.Length == 0 || TargetImage == null)
+        TickPlayback(Time.unscaledDeltaTime);
+    }
+
+    public void TickPlayback(float unscaledDeltaTime)
+    {
+        if (!isPlaying)
+            return;
+
+        elapsedTime += Mathf.Max(0f, unscaledDeltaTime);
+        if (elapsedTime >= activeDuration)
         {
             CompleteAndReturnToPool();
-            return;
-        }
-
-        timer += Time.unscaledDeltaTime;
-        float frameDuration = 1f / Mathf.Max(1f, framesPerSecond);
-
-        while (timer >= frameDuration)
-        {
-            timer -= frameDuration;
-            currentFrame++;
-
-            if (currentFrame >= frames.Length)
-            {
-                CompleteAndReturnToPool();
-                return;
-            }
-
-            ApplyFrame(currentFrame);
         }
     }
 
-    private void ApplyFrame(int index)
+    public void StopAndReturnToPool(bool invokeCallback = false)
     {
-        if (frames == null || index < 0 || index >= frames.Length || TargetImage == null)
-            return;
+        isPlaying = false;
+        elapsedTime = 0f;
 
-        Sprite frameSprite = frames[index];
-        if (frameSprite == null)
-            return;
+        Action callback = onCompleteCallback;
+        onCompleteCallback = null;
 
-        if (setNativeSizePerFrame && !stretchFullScreen)
+        if (invokeCallback)
+            callback?.Invoke();
+
+        if (gameObject != null && gameObject.activeSelf)
         {
-            TargetImage.SetSpriteNative(frameSprite);
-        }
-        else
-        {
-            TargetImage.sprite = frameSprite;
+            ObjectPoolManager.ReturnOrDeactivate(gameObject);
         }
     }
 
     private void CompleteAndReturnToPool()
     {
-        isPlaying = false;
-        Action callback = onCompleteCallback;
-        onCompleteCallback = null;
-
-        callback?.Invoke();
-
-        if (gameObject.activeSelf)
-        {
-            ObjectPoolManager.ReturnObjectToPool(gameObject);
-        }
+        StopAndReturnToPool(invokeCallback: true);
     }
 
     private static void StretchFullScreen(RectTransform rect)

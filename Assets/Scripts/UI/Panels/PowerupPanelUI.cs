@@ -76,6 +76,7 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
     private string dragSkillId;
     private int dragFromSlot = -1;
     private bool dragDropHandled;
+    private bool hasInitializedTabOnce;
 
     public void Show()
     {
@@ -125,6 +126,7 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
 
     private void OnDisable()
     {
+        hasInitializedTabOnce = false;
         if (ghost != null) ghost.Hide();
         if (equipTabButton != null) equipTabButton.transform.DOKill();
         if (upTabButton != null) upTabButton.transform.DOKill();
@@ -201,13 +203,28 @@ public class PowerupPanelUI : MonoBehaviour, IUIPanel
         }
     }
 
-    private void OnEquipTabClicked() => SelectTab(PowerupTab.Equip);
-    private void OnUpTabClicked() => SelectTab(PowerupTab.Up);
-    private void OnSkinTabClicked() => SelectTab(PowerupTab.Skin);
+    private void OnEquipTabClicked()
+    {
+        if (hasInitializedTabOnce && activeTab == PowerupTab.Equip) return;
+        SelectTab(PowerupTab.Equip);
+    }
+
+    private void OnUpTabClicked()
+    {
+        if (hasInitializedTabOnce && activeTab == PowerupTab.Up) return;
+        SelectTab(PowerupTab.Up);
+    }
+
+    private void OnSkinTabClicked()
+    {
+        if (hasInitializedTabOnce && activeTab == PowerupTab.Skin) return;
+        SelectTab(PowerupTab.Skin);
+    }
 
     public void SelectTab(PowerupTab tab, bool playSound = true)
     {
         activeTab = tab;
+        hasInitializedTabOnce = true;
         if (playSound)
             UIAudio.Play(UISoundType.TabSwitch);
 

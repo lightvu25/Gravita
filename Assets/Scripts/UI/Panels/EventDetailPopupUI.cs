@@ -6,13 +6,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-/// <summary>
-/// Multi-mode Event Detail Popup (<see cref="UIPanelType.EventDetail"/>) supporting:
-///   1. <see cref="EventGameplayMode.TaskChecklist"/> and <see cref="EventGameplayMode.LevelClimb"/>.
-///   2. <see cref="EventProgressMode.ProgressBarWithMilestones"/> (Tomb-of-the-Mask-style slider &amp; chests)
-///      and <see cref="EventProgressMode.ClearAllOnly"/> (slider/milestones hidden; auto-reward on final stage).
-///   3. Optional GPGS Leaderboard entry &amp; personal best readout.
-/// </summary>
 public class EventDetailPopupUI : MonoBehaviour, IUIPanel
 {
     [Header("Header & Rules")]
@@ -42,20 +35,16 @@ public class EventDetailPopupUI : MonoBehaviour, IUIPanel
     [SerializeField] private GameObject taskListSectionRoot;
     [SerializeField] private Transform taskRowContainer;
     [SerializeField] private GameObject taskRowPrefab;
-    [SerializeField] private GameObject emptyTasksStateRoot;
 
-    [Header("Primary Call-To-Action")]
+    [Header("Call-To-Action")]
     [SerializeField] private Button ctaActionButton;
-    [SerializeField] private TMP_Text ctaActionLabel;
 
     [Header("Optional Leaderboard")]
-    [Tooltip("Optional container hidden automatically when EnableLeaderboard == false. Falls back to leaderboardRowContainer.")]
     [SerializeField] private GameObject leaderboardSectionRoot;
     [SerializeField] private Transform leaderboardRowContainer;
     [SerializeField] private GameObject leaderboardRowPrefab;
-    [SerializeField] private GameObject emptyLeaderboardStateRoot;
 
-    [Header("Optional Animation (Leave Empty for No Animation)")]
+    [Header("Optional Animation")]
     [SerializeField] private UIPanelAnimator panelAnimator;
 
     private readonly List<MissionRowWidget> spawnedRows = new List<MissionRowWidget>();
@@ -220,21 +209,12 @@ public class EventDetailPopupUI : MonoBehaviour, IUIPanel
                 bool hasLevels = boundEvent.EventLevels != null && boundEvent.EventLevels.Count > 0;
                 ctaActionButton.gameObject.SetActive(hasLevels);
                 ctaActionButton.interactable = hasLevels && EventService.IsEventActive(boundEvent) && nextStage >= 0;
-
-                if (hasLevels && ctaActionLabel != null)
-                {
-                    ctaActionLabel.text = EventService.IsEventAllStagesCleared(boundEvent)
-                        ? "REPLAY"
-                        : $"STAGE {Mathf.Max(1, nextStage + 1)}";
-                }
             }
             else
             {
                 bool showCta = boundEvent.CtaActionType != EventBannerActionType.OpenEventDetailPopup;
                 ctaActionButton.gameObject.SetActive(showCta);
                 ctaActionButton.interactable = true;
-                if (showCta && ctaActionLabel != null)
-                    ctaActionLabel.text = boundEvent.CtaButtonLabel;
             }
         }
     }
@@ -365,8 +345,6 @@ public class EventDetailPopupUI : MonoBehaviour, IUIPanel
         {
             leaderboardRequestVersion++;
             ClearSpawnedLeaderboardRows();
-            if (emptyLeaderboardStateRoot != null && emptyLeaderboardStateRoot != leaderboardRowPrefab)
-                emptyLeaderboardStateRoot.SetActive(false);
             return;
         }
 
@@ -516,9 +494,6 @@ public class EventDetailPopupUI : MonoBehaviour, IUIPanel
                     scroll.verticalNormalizedPosition = 1f;
             }
         }
-
-        if (emptyLeaderboardStateRoot != null && emptyLeaderboardStateRoot != leaderboardRowPrefab)
-            emptyLeaderboardStateRoot.SetActive(spawnedLeaderboardRows.Count == 0);
     }
 
     private void ClearSpawnedLeaderboardRows()
@@ -554,8 +529,6 @@ public class EventDetailPopupUI : MonoBehaviour, IUIPanel
         if (!isTaskMode)
         {
             ClearSpawnedRows();
-            if (emptyTasksStateRoot != null && emptyTasksStateRoot != taskRowPrefab)
-                emptyTasksStateRoot.SetActive(false);
             return;
         }
 
@@ -592,9 +565,6 @@ public class EventDetailPopupUI : MonoBehaviour, IUIPanel
             if (scroll != null)
                 scroll.verticalNormalizedPosition = 1f;
         }
-
-        if (emptyTasksStateRoot != null && emptyTasksStateRoot != taskRowPrefab)
-            emptyTasksStateRoot.SetActive(spawnedRows.Count == 0);
     }
 
     private void ClearSpawnedRows()

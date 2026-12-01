@@ -27,7 +27,7 @@ MonoBehaviour:
   throatLengthCells: 2
   lookaheadRooms: 1
   retainedPreviousRooms: 1
-  wallRuleTile: {fileID: 11400000, guid: 5a2f340d387ea2e4990e4309b9f2892d, type: 2}
+  wallRuleTile: {fileID: 0}
   backgroundRuleTile: {fileID: 11400000, guid: 9060f4f094d505043954558ed90516cb, type: 2}
   defaultPopulationProfile: {fileID: 11400000, guid: b2dec961e3d659a49a4819ad6267a97b, type: 2}
   coinsPerClearedRoom: 15

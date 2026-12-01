@@ -55,6 +55,7 @@ public class ShopUI : MonoBehaviour, IUIPanel
     private ProgressionManager progression;
     private ShopTabCategory activeCategory = ShopTabCategory.All;
     private bool categoryInitialized;
+    private bool hasBuiltCurrentCategory;
     private bool buttonsBound;
     private bool subscribed;
     private bool isProcessingDirectPurchase;
@@ -119,6 +120,7 @@ public class ShopUI : MonoBehaviour, IUIPanel
 
     private void OnDisable()
     {
+        hasBuiltCurrentCategory = false;
         Unsubscribe();
         if (categoryTabs != null)
         {
@@ -219,6 +221,7 @@ public class ShopUI : MonoBehaviour, IUIPanel
     {
         activeCategory = ResolveInitialTabCategory();
         categoryInitialized = true;
+        hasBuiltCurrentCategory = false;
 
         BindButtons();
         if (PanelAnimator != null) PanelAnimator.PlayIn();
@@ -273,11 +276,15 @@ public class ShopUI : MonoBehaviour, IUIPanel
         activeCategory = category;
         RefreshCategoryTabVisuals();
         RebuildItemCards();
+        hasBuiltCurrentCategory = true;
         OnCategoryChanged?.Invoke(activeCategory);
     }
 
     private void OnCategoryTabClicked(ShopTabCategory category)
     {
+        if (categoryInitialized && hasBuiltCurrentCategory && activeCategory == category)
+            return;
+
         GameHaptics.Play(HapticEvent.UISelect);
         UIAudio.Play(UISoundType.ButtonClick);
         SelectCategory(category);
@@ -335,6 +342,7 @@ public class ShopUI : MonoBehaviour, IUIPanel
         ResolveReferences();
         RefreshCategoryTabVisuals();
         RebuildItemCards();
+        hasBuiltCurrentCategory = true;
     }
 
     private void HandleProgressionChanged()

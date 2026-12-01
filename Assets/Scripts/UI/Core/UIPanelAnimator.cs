@@ -13,10 +13,12 @@ public class UIPanelAnimator : MonoBehaviour
     [SerializeField] private bool playOnEnable = false;
 
     [Header("Glitch (AnimationMode.Glitch)")]
-    [Tooltip("Pooled one-shot glitch frame animation prefab spawned on PlayIn / PlayOut when mode is Glitch.")]
+    [Tooltip("Pooled one-shot glitch transition prefab spawned on PlayIn / PlayOut when mode is Glitch.")]
     [SerializeField] private PooledGlitchTransitionEffect glitchEffectPrefab;
     [Tooltip("Optional parent Transform where the pooled glitch effect is spawned. Defaults to this panel's parent (or this panel itself).")]
     [SerializeField] private Transform glitchSpawnParent;
+    [Tooltip("When true, cuts off the Glitch animation at Show Duration / Hide Duration without waiting for the full AnimationClip to finish. When false, plays the clip's natural length.")]
+    [SerializeField] private bool clampGlitchToDuration = true;
 
     [Header("Timing")]
     [SerializeField, Min(0.01f)] private float showDuration = 0.3f;
@@ -51,11 +53,15 @@ public class UIPanelAnimator : MonoBehaviour
     private Vector3 baseScale;
     private Vector2 baseAnchoredPos;
     private Sequence activeSequence;
+    private PooledGlitchTransitionEffect activeGlitchEffect;
 
     private bool UsesFade => mode != AnimationMode.Zoom && mode != AnimationMode.Slide && mode != AnimationMode.Glitch;
     private bool UsesZoom => mode == AnimationMode.Zoom || mode == AnimationMode.FadeAndZoom;
     private bool UsesSlide => mode == AnimationMode.Slide || mode == AnimationMode.FadeAndSlide;
     private bool UsesGlitch => mode == AnimationMode.Glitch;
+
+    public float ResolveGlitchDuration(float configuredDuration) =>
+        clampGlitchToDuration ? Mathf.Max(0.01f, configuredDuration) : -1f;
 
     private Transform ResolveGlitchSpawnParent()
     {
@@ -111,14 +117,21 @@ public class UIPanelAnimator : MonoBehaviour
             rectTransform.anchoredPosition = baseAnchoredPos;
             if (canvasGroup != null) canvasGroup.alpha = 1f;
 
-            PooledGlitchTransitionEffect.SpawnAndPlay(
+            PooledGlitchTransitionEffect spawned = null;
+            spawned = PooledGlitchTransitionEffect.SpawnAndPlay(
                 glitchEffectPrefab,
                 ResolveGlitchSpawnParent(),
                 () =>
                 {
+                    if (activeGlitchEffect != null && (spawned == null || ReferenceEquals(activeGlitchEffect, spawned)))
+                        activeGlitchEffect = null;
                     SetInteractable(true);
                     onShowComplete?.Invoke();
-                });
+                },
+                ResolveGlitchDuration(showDuration));
+
+            if (spawned != null && spawned.IsPlaying)
+                activeGlitchEffect = spawned;
             return;
         }
 
@@ -164,15 +177,22 @@ public class UIPanelAnimator : MonoBehaviour
 
         if (UsesGlitch)
         {
-            PooledGlitchTransitionEffect.SpawnAndPlay(
+            PooledGlitchTransitionEffect spawned = null;
+            spawned = PooledGlitchTransitionEffect.SpawnAndPlay(
                 glitchEffectPrefab,
                 ResolveGlitchSpawnParent(),
                 () =>
                 {
+                    if (activeGlitchEffect != null && (spawned == null || ReferenceEquals(activeGlitchEffect, spawned)))
+                        activeGlitchEffect = null;
                     onHideComplete?.Invoke();
                     onComplete?.Invoke();
                     if (deactivateOnHide) gameObject.SetActive(false);
-                });
+                },
+                ResolveGlitchDuration(hideDuration));
+
+            if (spawned != null && spawned.IsPlaying)
+                activeGlitchEffect = spawned;
             return;
         }
 
@@ -233,6 +253,13 @@ public class UIPanelAnimator : MonoBehaviour
         {
             activeSequence.Kill();
             activeSequence = null;
+        }
+
+        if (activeGlitchEffect != null)
+        {
+            PooledGlitchTransitionEffect glitch = activeGlitchEffect;
+            activeGlitchEffect = null;
+            glitch.StopAndReturnToPool(invokeCallback: false);
         }
     }
 }

@@ -52,6 +52,7 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
     private Tab currentTab = Tab.Map;
     private readonly Dictionary<Button, Vector2> defaultTabSizes = new Dictionary<Button, Vector2>();
     private bool buttonsBound;
+    private bool hasSelectedTabOnce;
     private bool economySubscribed;
     private bool progressionSubscribed;
     private bool uiManagerSubscribed;
@@ -202,7 +203,11 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
         else FinishHide();
     }
 
-    private void FinishHide() => gameObject.SetActive(false);
+    private void FinishHide()
+    {
+        hasSelectedTabOnce = false;
+        gameObject.SetActive(false);
+    }
 
     private void Start()
     {
@@ -308,39 +313,54 @@ public class MainMenuUI : MonoBehaviour, IUIPanel
     //  Tab selection (Screen Layer)
     // ─────────────────────────────────────────────────────────────
 
-    private void OnMapTabClicked()
+    private void OnMapTabClicked() => OnBottomTabClicked(Tab.Map);
+
+    private void OnRunnerTabClicked() => OnBottomTabClicked(Tab.Runner);
+
+    private void OnPowerupsTabClicked() => OnBottomTabClicked(Tab.Powerups);
+
+    private void OnShopTabClicked() => OnBottomTabClicked(Tab.Shop);
+
+    private void OnEventTabClicked() => OnBottomTabClicked(Tab.Event);
+
+    private void OnBottomTabClicked(Tab tab)
     {
+        if (IsAlreadyOnActiveTab(tab))
+            return;
+
         GameHaptics.Play(HapticEvent.UISelect);
-        SelectTab(Tab.Map, playSound: true);
+        SelectTab(tab, playSound: true);
     }
 
-    private void OnRunnerTabClicked()
+    private bool IsAlreadyOnActiveTab(Tab tab)
     {
-        GameHaptics.Play(HapticEvent.UISelect);
-        SelectTab(Tab.Runner, playSound: true);
-    }
+        if (!hasSelectedTabOnce || currentTab != tab || !gameObject.activeInHierarchy)
+            return false;
 
-    private void OnPowerupsTabClicked()
-    {
-        GameHaptics.Play(HapticEvent.UISelect);
-        SelectTab(Tab.Powerups, playSound: true);
-    }
+        if (UIManager.Instance != null)
+        {
+            if (UIManager.Instance.IsAnyPopupOpen)
+                return false;
 
-    private void OnShopTabClicked()
-    {
-        GameHaptics.Play(HapticEvent.UISelect);
-        SelectTab(Tab.Shop, playSound: true);
-    }
+            UIPanelType targetPanel = TabToPanelType(tab);
+            if (targetPanel != UIPanelType.None && UIManager.Instance.IsPanelRegistered(targetPanel))
+            {
+                if (UIManager.Instance.CurrentScreen != targetPanel)
+                    return false;
 
-    private void OnEventTabClicked()
-    {
-        GameHaptics.Play(HapticEvent.UISelect);
-        SelectTab(Tab.Event, playSound: true);
+                IUIPanel panel = UIManager.Instance.GetPanel<IUIPanel>(targetPanel);
+                if (panel is Component comp && comp != null && !comp.gameObject.activeInHierarchy)
+                    return false;
+            }
+        }
+
+        return true;
     }
 
     private void SelectTab(Tab tab, bool playSound = false)
     {
         currentTab = tab;
+        hasSelectedTabOnce = true;
 
         if (playSound)
             UIAudio.Play(UISoundType.TabSwitch);

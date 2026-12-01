@@ -240,6 +240,76 @@ public class GameplayPerformanceOptimizationTests
         Assert.AreEqual(Key.Space, GameInput.ResolveInputSystemKey(KeyCode.Space));
     }
 
+    [Test]
+    public void GameInput_UpdateMobileInput_AllocatesZeroManagedBytesAndPreservesButtonEdges()
+    {
+        var inputGo = Track(new GameObject("TestGameInput"));
+        var gameInput = inputGo.AddComponent<GameInput>();
+        gameInput.enabled = true;
+
+        MethodInfo updateMethod = typeof(GameInput).GetMethod(
+            "UpdateMobileInput",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.IsNotNull(updateMethod, "UpdateMobileInput method must exist on GameInput.");
+
+        var updateMobile = (Action)Delegate.CreateDelegate(typeof(Action), gameInput, updateMethod);
+
+        // Press edge: Pressed + Held on frame 1
+        gameInput.SetMobileButton(1, MobileInputAction.Interact, true);
+        updateMobile();
+        Assert.IsTrue(gameInput.IsMobilePressed(MobileInputAction.Interact));
+        Assert.IsTrue(gameInput.IsMobileHeld(MobileInputAction.Interact));
+        Assert.IsFalse(gameInput.IsMobileReleased(MobileInputAction.Interact));
+
+        // Sustained hold: no longer Pressed, still Held on frame 2
+        updateMobile();
+        Assert.IsFalse(gameInput.IsMobilePressed(MobileInputAction.Interact));
+        Assert.IsTrue(gameInput.IsMobileHeld(MobileInputAction.Interact));
+        Assert.IsFalse(gameInput.IsMobileReleased(MobileInputAction.Interact));
+
+        // Release edge: Released + not Held on frame 3
+        gameInput.SetMobileButton(1, MobileInputAction.Interact, false);
+        updateMobile();
+        Assert.IsFalse(gameInput.IsMobilePressed(MobileInputAction.Interact));
+        Assert.IsFalse(gameInput.IsMobileHeld(MobileInputAction.Interact));
+        Assert.IsTrue(gameInput.IsMobileReleased(MobileInputAction.Interact));
+
+        for (int i = 0; i < 5; i++)
+            updateMobile();
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+            updateMobile();
+        long after = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.AreEqual(0L, after - before, "UpdateMobileInput must allocate 0 bytes per frame.");
+    }
+
+    [Test]
+    public void SoundConfig_AllReferencedSfxClips_HavePreloadAudioDataEnabled()
+    {
+        var clipPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string configGuid in AssetDatabase.FindAssets("t:SoundConfig"))
+        {
+            string configPath = AssetDatabase.GUIDToAssetPath(configGuid);
+            foreach (string depPath in AssetDatabase.GetDependencies(configPath, false))
+            {
+                if (depPath.StartsWith("Assets/Audio/Sounds/", StringComparison.OrdinalIgnoreCase))
+                    clipPaths.Add(depPath);
+            }
+        }
+
+        clipPaths.Add("Assets/Audio/Sounds/411178__silverillusionist__pick-up-item-2.wav");
+        Assert.GreaterOrEqual(clipPaths.Count, 38, "Expected at least 38 referenced SFX clips under Assets/Audio/Sounds/.");
+
+        foreach (string clipPath in clipPaths)
+        {
+            AudioClip clip = AssetDatabase.LoadAssetAtPath<AudioClip>(clipPath);
+            Assert.IsNotNull(clip, $"Referenced SFX clip not found at '{clipPath}'.");
+            Assert.IsTrue(clip.preloadAudioData, $"SFX clip '{clipPath}' must have preloadAudioData enabled.");
+        }
+    }
+
     // ─────────────────────────────────────────────────────────────
     //  Helpers
     // ─────────────────────────────────────────────────────────────
