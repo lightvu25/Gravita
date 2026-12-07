@@ -8,8 +8,8 @@ using UnityEngine;
 ///
 /// Subclasses implementing <see cref="ICellInteraction"/> are resolved
 /// deterministically by <see cref="PlayerMovement"/> at the exact cell centre.
-/// Subclasses that do not implement <see cref="ICellInteraction"/> (e.g. <see cref="BrittleFloor"/>)
-/// receive <see cref="OnPlayerEnter"/> on trigger entry as before.
+/// Subclasses that do not implement <see cref="ICellInteraction"/> receive
+/// <see cref="OnPlayerEnter"/> on trigger entry as before.
 /// </summary>
 [RequireComponent(typeof(Collider2D))]
 public abstract class MazeTile : MonoBehaviour, IPlayerInteractable
@@ -17,8 +17,20 @@ public abstract class MazeTile : MonoBehaviour, IPlayerInteractable
     [Tooltip("Grid cell size the tile covers (1 unit = 32 px at 32 PPU). Used to snap effects to the tile centre.")]
     [SerializeField, Min(0.1f)] private float cellSize = 1f;
 
-    /// <summary>World-space centre of this tile's cell.</summary>
-    public Vector2 CellCenter => transform.position;
+    /// <summary>
+    /// World-space centre of this tile's cell, accounting for bottom-pivot sprites whose
+    /// <see cref="Collider2D.offset"/> shifts the cell centre above <c>transform.position</c>.
+    /// </summary>
+    public Vector2 CellCenter
+    {
+        get
+        {
+            if (cachedCollider == null)
+                cachedCollider = GetComponent<Collider2D>();
+
+            return GameplayVisualUtility.ResolveColliderCenter(transform, cachedCollider);
+        }
+    }
 
     /// <summary>Configured cell size (1 unit at 32 PPU).</summary>
     public float CellSize => cellSize;
@@ -58,14 +70,10 @@ public abstract class MazeTile : MonoBehaviour, IPlayerInteractable
     {
         if (cachedRenderer == null)
             cachedRenderer = GetComponentInChildren<Renderer>();
+        if (cachedCollider == null)
+            cachedCollider = GetComponent<Collider2D>();
 
-        if (cachedRenderer != null && cachedRenderer.enabled && cachedRenderer.gameObject.activeInHierarchy)
-            return cachedRenderer.bounds.center;
-
-        if (cachedCollider != null && cachedCollider.enabled && cachedCollider.gameObject.activeInHierarchy)
-            return cachedCollider.bounds.center;
-
-        return transform.position;
+        return GameplayVisualUtility.ResolveVisualWorldCenter(transform, cachedRenderer, cachedCollider);
     }
 
     protected void RaisePlayerInteracted(InteractionKind kind, Vector2 direction = default)
@@ -73,6 +81,7 @@ public abstract class MazeTile : MonoBehaviour, IPlayerInteractable
         InteractionContext context = new InteractionContext(kind, ResolveVisualWorldCenter(), direction);
         OnPlayerInteracted?.Invoke(context);
         OnAnyPlayerInteracted?.Invoke(this, context);
+        PlayerInteractableEvents.Raise(this, context);
     }
 
     private void OnTriggerEnter2D(Collider2D other)

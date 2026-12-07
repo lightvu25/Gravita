@@ -189,7 +189,7 @@ MonoBehaviour:
   movesText: {fileID: 1813420852}
   moveLimit: 0
   powerContainer: {fileID: 641318818}
-  powerButtonPrefab: {fileID: 2892925898985412547, guid: 401082937254ba44394f6fb2948031ad, type: 3}
+  powerButtonPrefab: {fileID: 2892925898985412547, guid: cc003a1fcca8b64499cd16ec81a73efb, type: 3}
 --- !u!1 &10923177
 GameObject:
   m_ObjectHideFlags: 0
@@ -239,7 +239,7 @@ PlayableDirector:
   m_SceneBindings:
   - key: {fileID: -7320941737233424897, guid: 1137bc2fa9fd9904387c0d7b6a42652d, type: 2}
     value: {fileID: 1932562211}
-  - key: {fileID: 4409105377796406737, guid: 1137bc2fa9fd9904387c0d7b6a42652d, type: 2}
+  - key: {fileID: -5513617674845386784, guid: 1137bc2fa9fd9904387c0d7b6a42652d, type: 2}
     value: {fileID: 1932562209}
   m_ExposedReferences:
     m_References: []
@@ -3695,7 +3695,7 @@ PlayableDirector:
     value: {fileID: 912154561}
   - key: {fileID: -8708313091076024755, guid: 8345d0cf40de587418a3ef44c92e4220, type: 2}
     value: {fileID: 1291179402}
-  - key: {fileID: 1054603449271297601, guid: 8345d0cf40de587418a3ef44c92e4220, type: 2}
+  - key: {fileID: 5353128623336579961, guid: 8345d0cf40de587418a3ef44c92e4220, type: 2}
     value: {fileID: 1291179401}
   m_ExposedReferences:
     m_References: []
@@ -4716,7 +4716,7 @@ Transform:
   m_GameObject: {fileID: 912154558}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: -0.09, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -4771,7 +4771,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: -1677628610072247393, guid: e7bd03c1a5de80d4d82b2c2eaaa26c37, type: 3}
+  m_Sprite: {fileID: -3807311691074473989, guid: c599ef46b87b842469cd05355f9266b0, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -8025,6 +8025,8 @@ PlayableDirector:
     value: {fileID: 912154561}
   - key: {fileID: 7378941441014858630, guid: 808865fb8323ed847b7e823a053cb8e2, type: 2}
     value: {fileID: 1291179402}
+  - key: {fileID: -812965521687545871, guid: 808865fb8323ed847b7e823a053cb8e2, type: 2}
+    value: {fileID: 1291179401}
   m_ExposedReferences:
     m_References: []
 --- !u!4 &1507127669
@@ -9639,7 +9641,7 @@ BoxCollider2D:
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 0.87, y: 0.82}
+  m_Size: {x: 1, y: 1}
   m_EdgeRadius: 0
 --- !u!50 &1862284270
 Rigidbody2D:

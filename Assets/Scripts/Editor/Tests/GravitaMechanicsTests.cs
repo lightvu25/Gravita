@@ -355,6 +355,64 @@ public class GravitaMechanicsTests
         Assert.AreEqual(CellOutcomeType.Launch, afterReset.Type);
     }
 
+    [Test]
+    public void DirectionalMazeTiles_VectorPadAndVectorLauncher_ShareConsistentRotation_AndPreserveChildLandingTarget()
+    {
+        // 1. VectorPad rotates consistently with Up-facing default art (Up=0, Right=-90, Down=180, Left=90)
+        var padGo = Track(new GameObject("ConsistentPad"));
+        padGo.AddComponent<BoxCollider2D>().isTrigger = true;
+        var pad = padGo.AddComponent<VectorPad>();
+        var padSo = new SerializedObject(pad);
+        padSo.FindProperty("directionalVisual").objectReferenceValue = padGo.transform;
+        padSo.FindProperty("autoRotateVisual").boolValue = true;
+        padSo.FindProperty("defaultSpriteFacing").enumValueIndex = (int)CardinalDirection.Up;
+        padSo.ApplyModifiedPropertiesWithoutUndo();
+
+        pad.SetDirection(CardinalDirection.Up);
+        Assert.AreEqual(0f, Mathf.DeltaAngle(0f, padGo.transform.localEulerAngles.z), 0.01f);
+        pad.SetDirection(CardinalDirection.Right);
+        Assert.AreEqual(-90f, Mathf.DeltaAngle(0f, padGo.transform.localEulerAngles.z), 0.01f);
+        pad.SetDirection(CardinalDirection.Down);
+        Assert.AreEqual(180f, Mathf.Abs(Mathf.DeltaAngle(0f, padGo.transform.localEulerAngles.z)), 0.01f);
+        pad.SetDirection(CardinalDirection.Left);
+        Assert.AreEqual(90f, Mathf.DeltaAngle(0f, padGo.transform.localEulerAngles.z), 0.01f);
+
+        // 2. VectorLauncher rotating its own root Transform preserves child LandingTarget world position (no infinite spin)
+        var launcherGo = Track(new GameObject("ConsistentLauncher"));
+        launcherGo.transform.position = new Vector3(2f, 1f, 0f);
+        launcherGo.AddComponent<BoxCollider2D>().isTrigger = true;
+
+        var landing = new GameObject("LandingTarget");
+        landing.transform.SetParent(launcherGo.transform, false);
+        landing.transform.position = new Vector3(5f, 1f, 0f); // 3 units Right in world space
+
+        var launcher = launcherGo.AddComponent<VectorLauncher>();
+        var launcherSo = new SerializedObject(launcher);
+        launcherSo.FindProperty("landingTarget").objectReferenceValue = landing.transform;
+        launcherSo.FindProperty("autoDirectionFromLanding").boolValue = true;
+        launcherSo.FindProperty("directionalVisual").objectReferenceValue = launcherGo.transform;
+        launcherSo.FindProperty("autoRotateVisual").boolValue = true;
+        launcherSo.FindProperty("defaultSpriteFacing").enumValueIndex = (int)CardinalDirection.Up;
+        launcherSo.ApplyModifiedPropertiesWithoutUndo();
+
+        for (int i = 0; i < 5; i++)
+            launcher.ApplyVisualRotation();
+
+        Assert.AreEqual(-90f, Mathf.DeltaAngle(0f, launcherGo.transform.localEulerAngles.z), 0.01f,
+            "Root-rotated VectorLauncher facing Right must stay at Z = -90.");
+        Assert.AreEqual(5f, landing.transform.position.x, 0.001f, "Child LandingTarget world X must not drift when root rotates.");
+        Assert.AreEqual(1f, landing.transform.position.y, 0.001f, "Child LandingTarget world Y must not drift when root rotates.");
+        Assert.AreEqual(Vector2.right, launcher.GetResolvedPostDirection());
+
+        // Switching autoDirectionFromLanding off uses the shared Direction field identically to VectorPad
+        launcherSo.FindProperty("autoDirectionFromLanding").boolValue = false;
+        launcherSo.ApplyModifiedPropertiesWithoutUndo();
+        launcher.SetDirection(CardinalDirection.Up);
+        Assert.AreEqual(0f, Mathf.DeltaAngle(0f, launcherGo.transform.localEulerAngles.z), 0.01f);
+        Assert.AreEqual(5f, landing.transform.position.x, 0.001f);
+        Assert.AreEqual(1f, landing.transform.position.y, 0.001f);
+    }
+
     // ─────────────────────────────────────────────────────────────
     //  8. Signature Systems — BreachSequencer (S4), CloseCall (S6), Clock
     // ─────────────────────────────────────────────────────────────

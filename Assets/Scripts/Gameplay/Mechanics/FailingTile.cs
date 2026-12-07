@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 public enum FailingTileState
 {
@@ -14,7 +15,7 @@ public enum FailingTileState
 /// (or when triggered by a <see cref="BreachSequencer"/> event via <see cref="ISwitchable"/>).
 ///
 /// Approved rules (D3):
-///   - Arms on enter -> Warning (0.6 s) -> Collapsing (0.3 s) -> Collapsed (lethal pit).
+///   - Arms on enter -> Warning (0.6 s) -> Collapsing (0.3 s) -> Collapsed (spawns break particle &amp; hides to ObjectPool).
 ///   - Driven strictly by <see cref="LevelClock"/> so delayed collapse can never fire
 ///     after death, level restart, or scene teardown.
 /// </summary>
@@ -26,16 +27,24 @@ public class FailingTile : MazeTile, ICellInteraction, ILevelClockListener, ISwi
     [SerializeField, Min(0.05f)] private float warningDuration = 0.6f;
     [SerializeField, Min(0.05f)] private float collapseDuration = 0.3f;
 
-    [Header("Lethal Pit & Visuals (Pre-wired on Prefab)")]
-    [Tooltip("Child Hazard component enabled when the tile reaches Collapsed state.")]
+    [Header("Sprite Visuals (Pre-wired on Prefab)")]
+    [HideInInspector]
     [SerializeField] private Hazard collapsedPitHazard;
 
-    [SerializeField] private GameObject intactVisual;
-    [SerializeField] private GameObject warningVisual;
-    [SerializeField] private GameObject collapsingVisual;
-    [SerializeField] private GameObject collapsedVisual;
+    [FormerlySerializedAs("fallbackSpriteRenderer")]
+    [Tooltip("SpriteRenderer displaying this tile's state (auto-resolved if left empty).")]
+    [SerializeField] private SpriteRenderer spriteRenderer;
 
-    [SerializeField] private SpriteRenderer fallbackSpriteRenderer;
+    [Tooltip("Optional sprite displayed when Intact.")]
+    [SerializeField] private Sprite intactSprite;
+
+    [Tooltip("Optional sprite displayed during Warning countdown.")]
+    [SerializeField] private Sprite warningSprite;
+
+    [Tooltip("Optional sprite displayed right before Collapsing.")]
+    [SerializeField] private Sprite collapsingSprite;
+
+    [Header("Fallback State Tints (Used when State Sprites are Unassigned)")]
     [SerializeField] private Color intactTint = new Color(0.55f, 0.72f, 0.85f, 0.9f);
     [SerializeField] private Color warningTint = new Color(1f, 0.72f, 0.18f, 1f);
     [SerializeField] private Color collapsingTint = new Color(1f, 0.38f, 0.15f, 0.95f);
@@ -46,10 +55,10 @@ public class FailingTile : MazeTile, ICellInteraction, ILevelClockListener, ISwi
     public bool IsArmed => isArmed;
     public bool IsPowered => isArmed;
 
+    private Sprite defaultBaseSprite;
     private LevelRoot levelRoot;
     private Collider2D entryTriggerCollider;
     private Renderer[] allRenderers;
-    private InteractionEffectPlayer interactionEffectPlayer;
     private bool isArmed;
     private float armedAtClockTime;
     private float latestClockTime;
@@ -67,12 +76,12 @@ public class FailingTile : MazeTile, ICellInteraction, ILevelClockListener, ISwi
             levelRoot = GetComponentInParent<LevelRoot>();
         if (entryTriggerCollider == null)
             entryTriggerCollider = GetComponent<Collider2D>();
-        if (fallbackSpriteRenderer == null)
-            fallbackSpriteRenderer = GetComponentInChildren<SpriteRenderer>();
+        if (spriteRenderer == null)
+            spriteRenderer = GetComponentInChildren<SpriteRenderer>(true);
+        if (spriteRenderer != null && defaultBaseSprite == null)
+            defaultBaseSprite = spriteRenderer.sprite;
         if (allRenderers == null || allRenderers.Length == 0)
             allRenderers = GetComponentsInChildren<Renderer>(true);
-        if (interactionEffectPlayer == null)
-            interactionEffectPlayer = GetComponent<InteractionEffectPlayer>();
     }
 
     public static FailingTileState EvaluateState(
@@ -180,23 +189,9 @@ public class FailingTile : MazeTile, ICellInteraction, ILevelClockListener, ISwi
         armedAtClockTime = 0f;
         latestClockTime = 0f;
 
-        if (!gameObject.activeSelf)
-            gameObject.SetActive(true);
-
+        GameplayVisualUtility.RestoreFromPool(gameObject, entryTriggerCollider, allRenderers);
         if (entryTriggerCollider != null)
-        {
             entryTriggerCollider.isTrigger = true;
-            entryTriggerCollider.enabled = true;
-        }
-
-        if (allRenderers != null)
-        {
-            for (int i = 0; i < allRenderers.Length; i++)
-            {
-                if (allRenderers[i] != null)
-                    allRenderers[i].enabled = true;
-            }
-        }
 
         ApplyState(FailingTileState.Intact, force: true);
     }
@@ -209,57 +204,37 @@ public class FailingTile : MazeTile, ICellInteraction, ILevelClockListener, ISwi
         EnsureCaches();
         State = next;
 
-        bool collapsed = next == FailingTileState.Collapsed;
         if (collapsedPitHazard != null)
             collapsedPitHazard.gameObject.SetActive(false);
 
-        if (collapsed)
+        if (next == FailingTileState.Collapsed)
         {
-            Vector3 breakCenter = ResolveVisualWorldCenter();
             RaisePlayerInteracted(InteractionKind.Break, Vector2.zero);
-
-            if (interactionEffectPlayer == null || !interactionEffectPlayer.HasConfiguredEffectFor(InteractionKind.Break))
-                PlayerImpactFeedback.SpawnFallbackBreakEffect(breakCenter, Vector2.zero);
-
-            if (intactVisual != null) intactVisual.SetActive(false);
-            if (warningVisual != null) warningVisual.SetActive(false);
-            if (collapsingVisual != null) collapsingVisual.SetActive(false);
-            if (collapsedVisual != null) collapsedVisual.SetActive(false);
-
-            if (entryTriggerCollider != null)
-                entryTriggerCollider.enabled = false;
-
-            if (allRenderers != null)
-            {
-                for (int i = 0; i < allRenderers.Length; i++)
-                {
-                    if (allRenderers[i] != null)
-                        allRenderers[i].enabled = false;
-                }
-            }
-
             OnStateChanged?.Invoke(next);
-            ObjectPoolManager.ReturnOrDeactivate(gameObject);
+            GameplayVisualUtility.HideAndReturnToPool(gameObject, entryTriggerCollider, allRenderers);
             return;
         }
 
         if (entryTriggerCollider != null)
             entryTriggerCollider.enabled = true;
 
-        if (intactVisual != null) intactVisual.SetActive(next == FailingTileState.Intact);
-        if (warningVisual != null) warningVisual.SetActive(next == FailingTileState.Warning);
-        if (collapsingVisual != null) collapsingVisual.SetActive(next == FailingTileState.Collapsing);
-        if (collapsedVisual != null) collapsedVisual.SetActive(false);
-
-        if (fallbackSpriteRenderer != null)
+        if (spriteRenderer != null)
         {
-            fallbackSpriteRenderer.enabled = true;
-            fallbackSpriteRenderer.color = next switch
+            spriteRenderer.enabled = true;
+            Sprite chosenSprite = next switch
+            {
+                FailingTileState.Warning    => warningSprite,
+                FailingTileState.Collapsing => collapsingSprite,
+                _                           => intactSprite,
+            };
+            Color fallbackTint = next switch
             {
                 FailingTileState.Warning    => warningTint,
                 FailingTileState.Collapsing => collapsingTint,
+                FailingTileState.Collapsed  => collapsedTint,
                 _                           => intactTint,
             };
+            GameplayVisualUtility.ApplySpriteOrTint(spriteRenderer, chosenSprite, defaultBaseSprite, fallbackTint);
         }
 
         OnStateChanged?.Invoke(next);

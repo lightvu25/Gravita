@@ -29,21 +29,12 @@ public class Collectible : MonoBehaviour, IPlayerInteractable
     [Tooltip("Optional SpriteRenderer reference for this collectible. Auto-resolved from this object or children if left empty.")]
     [SerializeField] private SpriteRenderer visualRenderer;
 
-    [Header("Audio & Visual Effects (Optional)")]
+    [Header("Audio (Optional)")]
     [Tooltip("Optional sound clip played via SoundManager when collected.")]
     [SerializeField] private AudioClip collectSfx;
 
     [Tooltip("Volume multiplier for the collection sound effect.")]
     [SerializeField, Range(0f, 1f)] private float collectSfxVolume = 1f;
-
-    [Tooltip("Optional pooled particle prefab spawned at this pickup's position when collected.")]
-    [SerializeField] private GameObject collectParticlePrefab;
-
-    [Tooltip("Optional pooled animation prefab spawned at this pickup's position when collected.")]
-    [SerializeField] private GameObject collectAnimationPrefab;
-
-    [Tooltip("Optional Animator state name to play on the spawned animation prefab.")]
-    [SerializeField] private string collectAnimationStateName;
 
     public CollectibleType Type => IsStar ? CollectibleType.Star : collectibleType;
     public bool IsStar => collectibleType == CollectibleType.Star;
@@ -56,13 +47,9 @@ public class Collectible : MonoBehaviour, IPlayerInteractable
     public AudioClip CollectSfx => collectSfx;
     public float CollectSfxVolume => collectSfxVolume;
     public bool HasCustomCollectSfx => collectSfx != null;
-    public bool HasInteractionEffectPlayer => interactionEffectPlayer != null && interactionEffectPlayer.HasConfiguredEffects;
-    public bool HasCustomParticleEffect => collectParticlePrefab != null || HasInteractionEffectPlayer;
-    public bool HasCustomAnimationEffect => collectAnimationPrefab != null || HasInteractionEffectPlayer;
 
     private LevelRoot levelRoot;
     private Collider2D triggerCollider;
-    private InteractionEffectPlayer interactionEffectPlayer;
     private Vector3 initialLocalPosition;
     private bool hasInitialPosition;
 
@@ -81,7 +68,6 @@ public class Collectible : MonoBehaviour, IPlayerInteractable
         if (visualRenderer == null)
             visualRenderer = GetComponentInChildren<SpriteRenderer>();
 
-        interactionEffectPlayer = GetComponent<InteractionEffectPlayer>();
         triggerCollider = GetComponent<Collider2D>();
         if (triggerCollider != null && !triggerCollider.isTrigger)
         {
@@ -108,17 +94,10 @@ public class Collectible : MonoBehaviour, IPlayerInteractable
     {
         if (visualRenderer == null)
             visualRenderer = GetComponentInChildren<SpriteRenderer>();
+        if (triggerCollider == null)
+            triggerCollider = GetComponent<Collider2D>();
 
-        if (visualRenderer != null && visualRenderer.enabled && visualRenderer.gameObject.activeInHierarchy)
-            return visualRenderer.bounds.center;
-
-        if (triggerCollider != null && triggerCollider.enabled && triggerCollider.gameObject.activeInHierarchy)
-            return triggerCollider.bounds.center;
-
-        if (visualRenderer != null)
-            return visualRenderer.transform.position;
-
-        return transform.position;
+        return GameplayVisualUtility.ResolveVisualWorldCenter(transform, visualRenderer, triggerCollider);
     }
 
     public void Collect()
@@ -135,11 +114,13 @@ public class Collectible : MonoBehaviour, IPlayerInteractable
         if (IsCoin && EconomyBalanceConfig.Active.GrantWalletCoinsFromInLevelPickups)
             GrantCoinReward(Value);
 
-        // Notify per-prefab InteractionEffectPlayer before deactivating the GameObject
-        OnPlayerInteracted?.Invoke(new InteractionContext(InteractionKind.Collect, collectPosition, Vector2.zero));
-        PlayCollectFeedback(collectPosition);
+        // Notify InteractionEffectPlayer & global listeners before returning/deactivating the GameObject
+        InteractionContext context = new InteractionContext(InteractionKind.Collect, collectPosition, Vector2.zero);
+        OnPlayerInteracted?.Invoke(context);
+        PlayerInteractableEvents.Raise(this, context);
+        PlayCollectAudio();
 
-        gameObject.SetActive(false);
+        ObjectPoolManager.ReturnOrDeactivate(gameObject);
 
         if (levelRoot == null)
             levelRoot = GetComponentInParent<LevelRoot>();
@@ -185,31 +166,12 @@ public class Collectible : MonoBehaviour, IPlayerInteractable
         }
     }
 
-    private void PlayCollectFeedback(Vector3 position)
+    private void PlayCollectAudio()
     {
         bool handledByEntityAudio = IsCoin && EntityAudio.HasActiveInstance;
         if (collectSfx != null && SoundManager.Instance != null && !handledByEntityAudio)
         {
             SoundManager.Instance.PlaySFX(collectSfx, collectSfxVolume);
-        }
-
-        // If an InteractionEffectPlayer on this prefab has configured effects, it already spawned them via OnPlayerInteracted.
-        if (HasInteractionEffectPlayer)
-            return;
-
-        if (collectParticlePrefab != null)
-        {
-            ParticleSpawner.SpawnEffect(collectParticlePrefab, position, Quaternion.identity);
-        }
-
-        if (collectAnimationPrefab != null)
-        {
-            PrefabAnimationSpawner.SpawnEffect(
-                collectAnimationPrefab,
-                position,
-                Quaternion.identity,
-                null,
-                collectAnimationStateName);
         }
     }
 

@@ -39,14 +39,10 @@ public class LevelExit : MonoBehaviour, IPlayerInteractable
     {
         if (cachedRenderer == null)
             cachedRenderer = GetComponentInChildren<Renderer>();
+        if (cachedCollider == null)
+            cachedCollider = GetComponent<Collider2D>();
 
-        if (cachedRenderer != null && cachedRenderer.enabled && cachedRenderer.gameObject.activeInHierarchy)
-            return cachedRenderer.bounds.center;
-
-        if (cachedCollider != null && cachedCollider.enabled && cachedCollider.gameObject.activeInHierarchy)
-            return cachedCollider.bounds.center;
-
-        return transform.position;
+        return GameplayVisualUtility.ResolveVisualWorldCenter(transform, cachedRenderer, cachedCollider);
     }
 
     private void OnTriggerEnter2D(Collider2D other)
@@ -56,7 +52,9 @@ public class LevelExit : MonoBehaviour, IPlayerInteractable
         if (player == null) return;
 
         triggered = true;
-        OnPlayerInteracted?.Invoke(new InteractionContext(InteractionKind.Exit, ResolveVisualWorldCenter(), player.CurrentDirection));
+        InteractionContext context = new InteractionContext(InteractionKind.Exit, ResolveVisualWorldCenter(), player.CurrentDirection);
+        OnPlayerInteracted?.Invoke(context);
+        PlayerInteractableEvents.Raise(this, context);
         levelRoot?.NotifyExitReached(this);
     }
 

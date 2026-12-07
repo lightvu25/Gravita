@@ -49,12 +49,33 @@ public readonly struct InteractionContext
 
 /// <summary>
 /// Domain contract implemented by gameplay objects that the player can interact with
-/// (Star, Coin, CrackedBlock, BrittleFloor, BrakeTile, DeflectionWedge, Hazard, LevelExit).
+/// (Star, Coin, CrackedBlock, BrittleFloor, FailingTile, BrakeTile, DeflectionWedge, Hazard, EnergyGate, LevelExit).
 /// Presentation components such as <see cref="InteractionEffectPlayer"/> subscribe to
 /// <see cref="OnPlayerInteracted"/> to spawn pooled VFX without coupling gameplay logic to visuals.
 /// </summary>
 public interface IPlayerInteractable
 {
     event Action<InteractionContext> OnPlayerInteracted;
+}
+
+/// <summary>
+/// Lightweight global broadcast for <see cref="IPlayerInteractable"/> interactions so Layer 4
+/// presentation systems (e.g. fallback break VFX in <see cref="PlayerImpactFeedback"/>) can observe
+/// every interactable cleanly without Layer 3 gameplay scripts referencing VFX or feedback types.
+/// </summary>
+public static class PlayerInteractableEvents
+{
+    public static event Action<Component, InteractionContext> OnAnyInteracted;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState()
+    {
+        OnAnyInteracted = null;
+    }
+
+    public static void Raise(Component source, InteractionContext context)
+    {
+        OnAnyInteracted?.Invoke(source, context);
+    }
 }
 

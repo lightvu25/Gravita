@@ -310,6 +310,33 @@ public class GameplayPerformanceOptimizationTests
         }
     }
 
+    [Test]
+    public void CutsceneManager_WaitForDirector_DoesNotReadInputOrAllowDoubleTapSkip()
+    {
+        Assert.IsNull(
+            typeof(CutsceneManager).GetMethod("WasSkipInputPressedThisFrame", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic),
+            "Double-tap skip helper must be removed from CutsceneManager.");
+        Assert.IsNull(
+            typeof(CutsceneManager).GetMethod("WaitForDirectorOrSkip", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic),
+            "WaitForDirectorOrSkip must be replaced by WaitForDirector without skip logic.");
+
+        MethodInfo waitMethod = typeof(CutsceneManager).GetMethod("WaitForDirector", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.IsNotNull(waitMethod, "CutsceneManager must define WaitForDirector(PlayableDirector).");
+
+        var go = Track(new GameObject("TestCutsceneManager"));
+        var cutscene = go.AddComponent<CutsceneManager>();
+        var director = go.AddComponent<UnityEngine.Playables.PlayableDirector>();
+
+        var enumerator = (System.Collections.IEnumerator)waitMethod.Invoke(cutscene, new object[] { director });
+        Assert.IsNotNull(enumerator);
+        Assert.IsTrue(enumerator.MoveNext(), "First MoveNext yields one initial frame.");
+        Assert.IsFalse(enumerator.MoveNext(), "Stopped PlayableDirector completes immediately on the next tick without reading input.");
+
+        string source = File.ReadAllText("Assets/Scripts/Core/CutsceneManager.cs");
+        Assert.IsFalse(source.Contains("anyKeyDown", StringComparison.Ordinal));
+        Assert.IsFalse(source.Contains("doubleTapThreshold", StringComparison.Ordinal));
+    }
+
     // ─────────────────────────────────────────────────────────────
     //  Helpers
     // ─────────────────────────────────────────────────────────────

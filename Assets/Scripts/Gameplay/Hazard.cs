@@ -27,9 +27,6 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
     [Tooltip("Whether the Freeze power-up can temporarily freeze this trap or enemy.")]
     [SerializeField] private bool supportsFreeze = true;
 
-    [Tooltip("Optional visual root hidden when this trap is broken by Breaker.")]
-    [SerializeField] private GameObject intactVisual;
-
     public string FailReason => failReason;
     public bool IsEnemy => isEnemy;
     public bool IsTrap => !isEnemy;
@@ -57,7 +54,6 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
     private Color[] originalSpriteColors;
     private Animator hazardAnimator;
     private Rigidbody2D hazardBody;
-    private InteractionEffectPlayer interactionEffectPlayer;
     private Vector3 initialLocalPosition;
     private bool hasInitialPosition;
 
@@ -106,7 +102,6 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
 
         hazardAnimator = GetComponentInChildren<Animator>();
         hazardBody = GetComponent<Rigidbody2D>();
-        interactionEffectPlayer = GetComponent<InteractionEffectPlayer>();
 
         Collider2D col = GetComponent<Collider2D>();
         if (col != null && !col.isTrigger)
@@ -200,7 +195,9 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
     {
         if (!IsLethalToPlayer(player)) return;
 
-        OnPlayerInteracted?.Invoke(new InteractionContext(InteractionKind.Hit, ResolveVisualWorldCenter(), player.CurrentDirection));
+        InteractionContext context = new InteractionContext(InteractionKind.Hit, ResolveVisualWorldCenter(), player.CurrentDirection);
+        OnPlayerInteracted?.Invoke(context);
+        PlayerInteractableEvents.Raise(this, context);
 
         if (levelRoot == null)
             levelRoot = GetComponentInParent<LevelRoot>();
@@ -210,27 +207,7 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
 
     public Vector3 ResolveVisualWorldCenter()
     {
-        if (hazardRenderers != null)
-        {
-            for (int i = 0; i < hazardRenderers.Length; i++)
-            {
-                Renderer r = hazardRenderers[i];
-                if (r != null && r.enabled && r.gameObject.activeInHierarchy)
-                    return r.bounds.center;
-            }
-        }
-
-        if (hazardColliders != null)
-        {
-            for (int i = 0; i < hazardColliders.Length; i++)
-            {
-                Collider2D c = hazardColliders[i];
-                if (c != null && c.enabled && c.gameObject.activeInHierarchy)
-                    return c.bounds.center;
-            }
-        }
-
-        return transform.position;
+        return GameplayVisualUtility.ResolveVisualWorldCenter(transform, hazardRenderers, hazardColliders);
     }
 
     /// <summary>
@@ -247,33 +224,12 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
 
         Vector3 breakCenter = ResolveVisualWorldCenter();
         IsBroken = true;
-        OnPlayerInteracted?.Invoke(new InteractionContext(InteractionKind.Break, breakCenter, Vector2.zero));
 
-        if (interactionEffectPlayer == null || !interactionEffectPlayer.HasConfiguredEffectFor(InteractionKind.Break))
-            PlayerImpactFeedback.SpawnFallbackBreakEffect(breakCenter, Vector2.zero);
+        InteractionContext context = new InteractionContext(InteractionKind.Break, breakCenter, Vector2.zero);
+        OnPlayerInteracted?.Invoke(context);
+        PlayerInteractableEvents.Raise(this, context);
 
-        if (hazardColliders != null)
-        {
-            for (int i = 0; i < hazardColliders.Length; i++)
-            {
-                if (hazardColliders[i] != null)
-                    hazardColliders[i].enabled = false;
-            }
-        }
-
-        if (intactVisual != null)
-            intactVisual.SetActive(false);
-
-        if (hazardRenderers != null)
-        {
-            for (int i = 0; i < hazardRenderers.Length; i++)
-            {
-                if (hazardRenderers[i] != null)
-                    hazardRenderers[i].enabled = false;
-            }
-        }
-
-        ObjectPoolManager.ReturnOrDeactivate(gameObject);
+        GameplayVisualUtility.HideAndReturnToPool(gameObject, hazardColliders, hazardRenderers);
         return true;
     }
 
@@ -421,8 +377,6 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
             hazardAnimator = GetComponentInChildren<Animator>();
         if (hazardBody == null)
             hazardBody = GetComponent<Rigidbody2D>();
-        if (interactionEffectPlayer == null)
-            interactionEffectPlayer = GetComponent<InteractionEffectPlayer>();
     }
 
     /// <summary>
@@ -597,25 +551,6 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
                 hazardBody.position = transform.position;
         }
 
-        if (hazardColliders != null)
-        {
-            for (int i = 0; i < hazardColliders.Length; i++)
-            {
-                if (hazardColliders[i] != null)
-                    hazardColliders[i].enabled = true;
-            }
-        }
-
-        if (intactVisual != null)
-            intactVisual.SetActive(true);
-
-        if (hazardRenderers != null)
-        {
-            for (int i = 0; i < hazardRenderers.Length; i++)
-            {
-                if (hazardRenderers[i] != null)
-                    hazardRenderers[i].enabled = true;
-            }
-        }
+        GameplayVisualUtility.RestoreFromPool(gameObject, hazardColliders, hazardRenderers);
     }
 }

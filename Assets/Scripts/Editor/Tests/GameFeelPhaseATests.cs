@@ -457,93 +457,235 @@ public class GameFeelPhaseATests
     [Test]
     public void BreakableBlocksAndFloors_EmitBreakEvent_DeactivateWithoutDestroy_AndRestoreOnReset()
     {
-        // 1. CrackedBlock with root SpriteRenderer + empty child assigned to intactVisual (mirrors Cracked.prefab bug)
-        var crackedGo = Track(new GameObject("TestCrackedPrefabStyle"));
-        var crackedSr = crackedGo.AddComponent<SpriteRenderer>();
-        var crackedCol = crackedGo.AddComponent<BoxCollider2D>();
-        var emptyVisual = new GameObject("Visual");
-        emptyVisual.transform.SetParent(crackedGo.transform, false);
-        var cracked = crackedGo.AddComponent<CrackedBlock>();
-        SetPrivateField(cracked, "intactVisual", emptyVisual);
-        InvokeLifecycleIfPresent(cracked, "Awake");
+        Sprite testSpriteA = Sprite.Create(Texture2D.whiteTexture, new Rect(0f, 0f, 4f, 4f), new Vector2(0.5f, 0.5f), 4f);
+        Sprite testSpriteB = Sprite.Create(Texture2D.whiteTexture, new Rect(0f, 0f, 4f, 4f), new Vector2(0.5f, 0f), 4f);
+        tempAssets.Add(testSpriteA);
+        tempAssets.Add(testSpriteB);
 
-        int crackedBreakEvents = 0;
-        cracked.OnPlayerInteracted += ctx =>
+        // Verify zero duplicate per-entity particle prefab fields remain (InteractionEffectPlayer is single source of truth).
+        const BindingFlags PrivateInst = BindingFlags.Instance | BindingFlags.NonPublic;
+        Assert.IsNull(typeof(CrackedBlock).GetField("breakParticlePrefab", PrivateInst));
+        Assert.IsNull(typeof(BrittleFloor).GetField("breakParticlePrefab", PrivateInst));
+        Assert.IsNull(typeof(FailingTile).GetField("breakParticlePrefab", PrivateInst));
+        Assert.IsNull(typeof(Hazard).GetField("breakParticlePrefab", PrivateInst));
+        Assert.IsNull(typeof(Collectible).GetField("collectParticlePrefab", PrivateInst));
+
+        int globalBreakBroadcasts = 0;
+        Action<Component, InteractionContext> globalBreakListener = (_, ctx) =>
         {
-            if (ctx.Kind == InteractionKind.Break) crackedBreakEvents++;
+            if (ctx.Kind == InteractionKind.Break) globalBreakBroadcasts++;
         };
+        PlayerInteractableEvents.OnAnyInteracted += globalBreakListener;
+        try
+        {
+            // 1. CrackedBlock uses its SpriteRenderer directly & hides via ObjectPoolManager.ReturnOrDeactivate
+            var crackedGo = Track(new GameObject("TestCrackedPrefabStyle"));
+            var crackedSr = crackedGo.AddComponent<SpriteRenderer>();
+            crackedSr.sprite = testSpriteA;
+            var crackedCol = crackedGo.AddComponent<BoxCollider2D>();
+            var cracked = crackedGo.AddComponent<CrackedBlock>();
+            InvokeLifecycleIfPresent(cracked, "Awake");
+            Assert.AreSame(testSpriteA, crackedSr.sprite);
 
-        cracked.Break(Vector2.right);
-        Assert.AreEqual(1, crackedBreakEvents);
-        Assert.IsTrue(cracked.IsBroken);
-        Assert.IsFalse(crackedCol.enabled);
-        Assert.IsFalse(crackedSr.enabled, "Root SpriteRenderer must be hidden even when intactVisual was assigned.");
-        Assert.IsFalse(crackedGo.activeSelf, "Non-pooled CrackedBlock must deactivate safely without Destroy.");
+            int crackedBreakEvents = 0;
+            cracked.OnPlayerInteracted += ctx =>
+            {
+                if (ctx.Kind == InteractionKind.Break) crackedBreakEvents++;
+            };
 
-        cracked.ResetBlock();
-        Assert.IsFalse(cracked.IsBroken);
-        Assert.IsTrue(crackedGo.activeSelf);
-        Assert.IsTrue(crackedSr.enabled);
-        Assert.IsTrue(crackedCol.enabled);
+            cracked.Break(Vector2.right);
+            Assert.AreEqual(1, crackedBreakEvents);
+            Assert.IsTrue(cracked.IsBroken);
+            Assert.IsFalse(crackedCol.enabled);
+            Assert.IsFalse(crackedSr.enabled, "Root SpriteRenderer must be hidden when CrackedBlock breaks.");
+            Assert.IsFalse(crackedGo.activeSelf, "Non-pooled CrackedBlock must deactivate safely without Destroy.");
 
-        // 2. BrittleFloor with pitCollider mis-wired to its own trigger BoxCollider2D (mirrors Brittle.prefab bug)
-        var brittleGo = Track(new GameObject("TestBrittlePrefabStyle"));
-        var brittleSr = brittleGo.AddComponent<SpriteRenderer>();
-        var brittleTrigger = brittleGo.AddComponent<BoxCollider2D>();
-        brittleTrigger.isTrigger = true;
+            cracked.ResetBlock();
+            Assert.IsFalse(cracked.IsBroken);
+            Assert.IsTrue(crackedGo.activeSelf);
+            Assert.IsTrue(crackedSr.enabled);
+            Assert.IsTrue(crackedCol.enabled);
+            Assert.AreSame(testSpriteA, crackedSr.sprite);
+
+            // 2. EnergyGate uses Sprite visuals (closedSprite / openSprite) via GameplayVisualUtility.ApplySpriteOrTint
+            var gateGo = Track(new GameObject("TestEnergyGateSprites"));
+            var gateSr = gateGo.AddComponent<SpriteRenderer>();
+            var gateCol = gateGo.AddComponent<BoxCollider2D>();
+            gateCol.offset = new Vector2(0f, 0.5f);
+            var gate = gateGo.AddComponent<EnergyGate>();
+            SetPrivateField(gate, "closedSprite", testSpriteA);
+            SetPrivateField(gate, "openSprite", testSpriteB);
+            InvokeLifecycleIfPresent(gate, "Awake");
+            Assert.AreSame(testSpriteA, gateSr.sprite);
+            Assert.AreEqual(Color.white, gateSr.color);
+            gate.SetPowered(true);
+            Assert.AreSame(testSpriteB, gateSr.sprite);
+            Assert.AreEqual(Color.white, gateSr.color);
+
+            // 3. BrittleFloor with bottom-pivot offset (0, 0.5) resolves CellCenter accurately, swaps crackedSprite, & shatters cleanly
+            var brittleGo = Track(new GameObject("TestBrittlePrefabStyle"));
+            brittleGo.transform.position = new Vector3(10f, 20f, 0f);
+            var brittleSr = brittleGo.AddComponent<SpriteRenderer>();
+            brittleSr.sprite = testSpriteA;
+            var brittleTrigger = brittleGo.AddComponent<BoxCollider2D>();
+            brittleTrigger.isTrigger = true;
+            brittleTrigger.offset = new Vector2(0f, 0.5f);
+            var brittle = brittleGo.AddComponent<BrittleFloor>();
+            SetPrivateField(brittle, "crackedSprite", testSpriteB);
+            InvokeLifecycleIfPresent(brittle, "Awake");
+            Assert.AreEqual(new Vector2(10f, 20.5f), brittle.CellCenter, "Bottom-pivot BrittleFloor must resolve CellCenter via Collider2D.offset.");
+            Assert.IsTrue(brittleTrigger.enabled);
+
+            int brittleBreakEvents = 0;
+            brittle.OnPlayerInteracted += ctx =>
+            {
+                if (ctx.Kind == InteractionKind.Break) brittleBreakEvents++;
+            };
+
+            brittle.Shatter(Vector2.up);
+
+            Assert.AreEqual(1, brittleBreakEvents);
+            Assert.IsTrue(brittle.IsShattered);
+            Assert.IsFalse(brittleTrigger.enabled);
+            Assert.IsFalse(brittleSr.enabled);
+            Assert.IsFalse(brittleGo.activeSelf, "Non-pooled BrittleFloor must deactivate after shattering (open walkable floor).");
+
+            brittle.ResetTile();
+            Assert.IsFalse(brittle.IsShattered);
+            Assert.IsTrue(brittleGo.activeSelf);
+            Assert.IsTrue(brittleSr.enabled);
+            Assert.IsTrue(brittleTrigger.enabled);
+            Assert.AreSame(testSpriteA, brittleSr.sprite);
+
+            // 4. Pooled breakable block returns directly to ObjectPoolManager on Break
+            ObjectPoolManager.ResetStaticState();
+            var pooledTemplate = Track(new GameObject("PooledCrackedTemplate"));
+            pooledTemplate.AddComponent<SpriteRenderer>();
+            pooledTemplate.AddComponent<BoxCollider2D>();
+            pooledTemplate.AddComponent<CrackedBlock>();
+            pooledTemplate.SetActive(false);
+
+            GameObject spawnedPooled = ObjectPoolManager.SpawnObject(pooledTemplate, new Vector3(30f, 30f, 0f), Quaternion.identity, ObjectPoolManager.PoolType.GameObject);
+            Track(spawnedPooled);
+            CrackedBlock pooledCracked = spawnedPooled.GetComponent<CrackedBlock>();
+            InvokeLifecycleIfPresent(pooledCracked, "Awake");
+            pooledCracked.Break(Vector2.left);
+            Assert.IsFalse(spawnedPooled.activeSelf, "Pooled CrackedBlock must hide back into ObjectPoolManager on Break.");
+
+            // 5. Breakable Hazard trap
+            var hazardGo = Track(new GameObject("TestBreakableTrap"));
+            var hazardSr = hazardGo.AddComponent<SpriteRenderer>();
+            hazardSr.sprite = testSpriteA;
+            var hazardCol = hazardGo.AddComponent<BoxCollider2D>();
+            hazardCol.isTrigger = true;
+            var hazard = hazardGo.AddComponent<Hazard>();
+            InvokeLifecycleIfPresent(hazard, "Awake");
+            Assert.AreSame(testSpriteA, hazardSr.sprite);
+
+            int hazardBreakEvents = 0;
+            hazard.OnPlayerInteracted += ctx =>
+            {
+                if (ctx.Kind == InteractionKind.Break) hazardBreakEvents++;
+            };
+
+            Assert.IsTrue(hazard.BreakTrap());
+            Assert.AreEqual(1, hazardBreakEvents);
+            Assert.IsTrue(hazard.IsBroken);
+            Assert.IsFalse(hazardCol.enabled);
+            Assert.IsFalse(hazardSr.enabled);
+            Assert.IsFalse(hazardGo.activeSelf);
+
+            hazard.ResetHazard();
+            Assert.IsFalse(hazard.IsBroken);
+            Assert.IsTrue(hazardGo.activeSelf);
+            Assert.IsTrue(hazardSr.enabled);
+            Assert.IsTrue(hazardCol.enabled);
+
+            // 4 Break broadcasts across CrackedBlock, BrittleFloor, pooled CrackedBlock, and Hazard
+            Assert.AreEqual(4, globalBreakBroadcasts, "All breakable entities must broadcast InteractionKind.Break via PlayerInteractableEvents.");
+        }
+        finally
+        {
+            PlayerInteractableEvents.OnAnyInteracted -= globalBreakListener;
+            GameObject pooledRoot = GameObject.Find("Pooled Objects");
+            if (pooledRoot != null)
+                UnityEngine.Object.DestroyImmediate(pooledRoot);
+            ObjectPoolManager.ResetStaticState();
+        }
+    }
+
+    [Test]
+    public void PlayerMovement_1x1BodyFromWallStop_ShattersBottomPivotBrittleAt3Tiles_AndCrushesCrackedAt5Tiles()
+    {
+        BuildWallBoxArena(width: 10, height: 5);
+        int wallLayer = LayerMask.NameToLayer("Wall");
+
+        // Real Gameplay.unity Player uses 1x1 BoxCollider2D: start at cell (5, 2), slide RIGHT into wall at x=9 (stops at cell 8: x = 8.499)
+        PlayerMovement player = CreateTestPlayer(CellCenter(5, 2), speed: 30f);
+        player.GetComponent<BoxCollider2D>().size = Vector2.one;
+        Physics2D.SyncTransforms();
+
+        player.QueueDirection(Vector2.right);
+        for (int i = 0; i < 40; i++)
+        {
+            player.SimulateStep(Dt);
+            Physics2D.Simulate(Dt);
+            Physics2D.SyncTransforms();
+            if (i > 0 && !player.IsMoving) break;
+        }
+        Assert.IsFalse(player.IsMoving);
+
+        // Place Level_012-style bottom-pivot BrittleFloor 3 cells left at cell (5, 2) -> center (5.5, 2.5)
+        Vector2 brittleCenter = CellCenter(5, 2);
+        var brittleGo = Track(new GameObject("Level012StyleBrittle"));
+        brittleGo.transform.position = new Vector3(brittleCenter.x + 0.015625f, brittleCenter.y - 0.484375f, 0f);
+        brittleGo.AddComponent<SpriteRenderer>();
+        var brittleCol = brittleGo.AddComponent<BoxCollider2D>();
+        brittleCol.isTrigger = true;
+        brittleCol.size = new Vector2(0.96875f, 0.96875f);
+        brittleCol.offset = new Vector2(-0.015625f, 0.484375f);
         var brittle = brittleGo.AddComponent<BrittleFloor>();
-        SetPrivateField(brittle, "pitCollider", brittleTrigger);
         InvokeLifecycleIfPresent(brittle, "Awake");
-        Assert.IsTrue(brittleTrigger.enabled, "Trigger collider must stay enabled after Awake even if mis-wired to pitCollider.");
+        Physics2D.SyncTransforms();
 
-        int brittleBreakEvents = 0;
-        brittle.OnPlayerInteracted += ctx =>
+        // Slide LEFT from wall stop at cell (8, 2) across cell (5, 2) (3 tiles = Cruise) all the way to left wall cell (1, 2)
+        player.QueueDirection(Vector2.left);
+        for (int i = 0; i < 60; i++)
         {
-            if (ctx.Kind == InteractionKind.Break) brittleBreakEvents++;
-        };
+            player.SimulateStep(Dt);
+            Physics2D.Simulate(Dt);
+            Physics2D.SyncTransforms();
+            if (i > 0 && !player.IsMoving) break;
+        }
 
-        MethodInfo shatterMethod = typeof(BrittleFloor).GetMethod("Shatter", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.IsNotNull(shatterMethod);
-        shatterMethod.Invoke(brittle, new object[] { Vector2.up });
+        Assert.IsTrue(brittle.IsShattered, "3-tile Cruise slide from a wall stop (2.999u) must shatter bottom-pivot BrittleFloor at cell centre.");
+        Assert.IsFalse(brittleGo.activeSelf, "Shattered BrittleFloor must deactivate/hide via ObjectPoolManager.");
 
-        Assert.AreEqual(1, brittleBreakEvents);
-        Assert.IsTrue(brittle.IsShattered);
-        Assert.IsFalse(brittleTrigger.enabled);
-        Assert.IsFalse(brittleSr.enabled);
-        Assert.IsFalse(brittleGo.activeSelf, "Non-pooled BrittleFloor must deactivate after shattering (open walkable floor).");
+        // Now player is stopped against left wall at cell (1, 2) (x = 1.501). Place CrackedBlock 5 steps right at cell (7, 2) (player stops/crushes at x = 6.5 -> 4.999u = 5 tiles = KineticRam).
+        Vector2 crackedCenter = CellCenter(7, 2);
+        var crackedGo = Track(new GameObject("BottomPivotCracked"));
+        crackedGo.layer = wallLayer;
+        crackedGo.transform.position = new Vector3(crackedCenter.x, crackedCenter.y - 0.5f, 0f);
+        crackedGo.AddComponent<SpriteRenderer>();
+        var crackedCol = crackedGo.AddComponent<BoxCollider2D>();
+        crackedCol.size = Vector2.one;
+        crackedCol.offset = new Vector2(0f, 0.5f);
+        var cracked = crackedGo.AddComponent<CrackedBlock>();
+        InvokeLifecycleIfPresent(cracked, "Awake");
+        Physics2D.SyncTransforms();
 
-        brittle.ResetTile();
-        Assert.IsFalse(brittle.IsShattered);
-        Assert.IsTrue(brittleGo.activeSelf);
-        Assert.IsTrue(brittleSr.enabled);
-        Assert.IsTrue(brittleTrigger.enabled);
-
-        // 3. Breakable Hazard trap
-        var hazardGo = Track(new GameObject("TestBreakableTrap"));
-        var hazardSr = hazardGo.AddComponent<SpriteRenderer>();
-        var hazardCol = hazardGo.AddComponent<BoxCollider2D>();
-        hazardCol.isTrigger = true;
-        var hazard = hazardGo.AddComponent<Hazard>();
-        InvokeLifecycleIfPresent(hazard, "Awake");
-
-        int hazardBreakEvents = 0;
-        hazard.OnPlayerInteracted += ctx =>
+        player.QueueDirection(Vector2.right);
+        for (int i = 0; i < 60; i++)
         {
-            if (ctx.Kind == InteractionKind.Break) hazardBreakEvents++;
-        };
+            player.SimulateStep(Dt);
+            Physics2D.Simulate(Dt);
+            Physics2D.SyncTransforms();
+            if (i > 0 && !player.IsMoving) break;
+        }
 
-        Assert.IsTrue(hazard.BreakTrap());
-        Assert.AreEqual(1, hazardBreakEvents);
-        Assert.IsTrue(hazard.IsBroken);
-        Assert.IsFalse(hazardCol.enabled);
-        Assert.IsFalse(hazardSr.enabled);
-        Assert.IsFalse(hazardGo.activeSelf);
-
-        hazard.ResetHazard();
-        Assert.IsFalse(hazard.IsBroken);
-        Assert.IsTrue(hazardGo.activeSelf);
-        Assert.IsTrue(hazardSr.enabled);
-        Assert.IsTrue(hazardCol.enabled);
+        Assert.IsTrue(cracked.IsBroken, "5-tile KineticRam slide from a wall stop (4.999u) must smash CrackedBlock and slide through.");
+        Assert.IsFalse(crackedGo.activeSelf, "Broken CrackedBlock must deactivate/hide via ObjectPoolManager.");
+        Assert.Greater(player.transform.position.x, crackedCenter.x + 0.5f, "Player must continue sliding past the broken CrackedBlock.");
     }
 
     private void BuildWallBoxArena(int width, int height)

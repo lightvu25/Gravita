@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 public enum SwitchMode
 {
@@ -36,8 +37,11 @@ public class CircuitSwitch : MazeTile, ICellInteraction
     [Tooltip("Explicitly wired ISwitchable targets (EnergyGate, HazardActivation, etc.).")]
     [SerializeField] private MonoBehaviour[] targets;
 
-    [Header("Visuals (Optional)")]
-    [SerializeField] private SpriteRenderer fallbackSpriteRenderer;
+    [Header("Sprite Visuals (Optional)")]
+    [FormerlySerializedAs("fallbackSpriteRenderer")]
+    [SerializeField] private SpriteRenderer spriteRenderer;
+    [SerializeField] private Sprite unpressedSprite;
+    [SerializeField] private Sprite activeSprite;
     [SerializeField] private Color unpressedTint = new Color(1f, 0.85f, 0.2f, 1f);
     [SerializeField] private Color activeTint = new Color(0.25f, 1f, 0.65f, 1f);
 
@@ -45,14 +49,17 @@ public class CircuitSwitch : MazeTile, ICellInteraction
     public SwitchMode Mode => mode;
     public bool IsActivatedVisualState { get; private set; }
 
+    private Sprite defaultBaseSprite;
     private bool disarmedWhileOccupying;
     private bool oneShotConsumed;
 
     protected override void Awake()
     {
         base.Awake();
-        if (fallbackSpriteRenderer == null)
-            fallbackSpriteRenderer = GetComponentInChildren<SpriteRenderer>();
+        if (spriteRenderer == null)
+            spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+        if (spriteRenderer != null)
+            defaultBaseSprite = spriteRenderer.sprite;
         ValidateTargets();
         RefreshVisual();
     }
@@ -178,8 +185,9 @@ public class CircuitSwitch : MazeTile, ICellInteraction
 
     private void RefreshVisual()
     {
-        if (fallbackSpriteRenderer != null)
-            fallbackSpriteRenderer.color = IsActivatedVisualState ? activeTint : unpressedTint;
+        Sprite chosenSprite = IsActivatedVisualState ? activeSprite : unpressedSprite;
+        Color fallbackTint = IsActivatedVisualState ? activeTint : unpressedTint;
+        GameplayVisualUtility.ApplySpriteOrTint(spriteRenderer, chosenSprite, defaultBaseSprite, fallbackTint);
     }
 
 #if UNITY_EDITOR

@@ -4,10 +4,10 @@ using UnityEngine;
 /// <summary>
 /// Cracked Masonry block: a solid obstacle that behaves as a normal wall
 /// for Tier 1–2 impacts, but is destroyed instantly by a Tier 3 Kinetic Ram
-/// dash (the player keeps moving through the rubble).
+/// dash (the player keeps moving through the rubble) or the Breaker power-up.
 ///
-/// The collider sits on the wall layer so PlayerMovement's cast detects it
-/// as a stopper; the tier check happens at the moment of impact.
+/// Break particles &amp; camera shake are configured solely on <see cref="InteractionEffectPlayer"/>
+/// (with global fallback in <see cref="PlayerImpactFeedback"/>).
 /// </summary>
 [RequireComponent(typeof(Collider2D))]
 public class CrackedBlock : MonoBehaviour, ICrushable, IPlayerInteractable
@@ -18,16 +18,11 @@ public class CrackedBlock : MonoBehaviour, ICrushable, IPlayerInteractable
     [Tooltip("Minimum velocity tier needed to smash through this block.")]
     [SerializeField] private VelocityTier requiredTier = VelocityTier.KineticRam;
 
-    [Tooltip("Optional visual swapped off when the block breaks.")]
-    [SerializeField] private GameObject intactVisual;
-
     public bool IsBroken { get; private set; }
     public Vector3 LastBreakWorldPosition { get; private set; }
     public Vector2 LastBreakDirection { get; private set; }
-    public bool HasCustomBreakEffect =>
-        interactionEffectPlayer != null && interactionEffectPlayer.HasConfiguredEffectFor(InteractionKind.Break);
 
-    /// <summary>Fired when the block is smashed by a Kinetic Ram dash.</summary>
+    /// <summary>Fired when the block is smashed by a Kinetic Ram dash or Breaker.</summary>
     public event Action<CrackedBlock> OnBroken;
 
     /// <summary>Fired when the player interacts with (breaks) this block (<see cref="IPlayerInteractable"/>).</summary>
@@ -37,7 +32,6 @@ public class CrackedBlock : MonoBehaviour, ICrushable, IPlayerInteractable
     private Renderer[] allRenderers;
     private Collider2D cachedCollider;
     private Collider2D[] allColliders;
-    private InteractionEffectPlayer interactionEffectPlayer;
     private Vector2 lastImpactDirection;
 
     private void Awake()
@@ -65,8 +59,6 @@ public class CrackedBlock : MonoBehaviour, ICrushable, IPlayerInteractable
             allRenderers = GetComponentsInChildren<Renderer>(true);
         if (allColliders == null || allColliders.Length == 0)
             allColliders = GetComponentsInChildren<Collider2D>(true);
-        if (interactionEffectPlayer == null)
-            interactionEffectPlayer = GetComponent<InteractionEffectPlayer>();
     }
 
     public bool TryCrush(PlayerMovement player)
@@ -81,19 +73,11 @@ public class CrackedBlock : MonoBehaviour, ICrushable, IPlayerInteractable
 
     public Vector3 ResolveVisualWorldCenter()
     {
-        if (cachedRenderer == null)
-            cachedRenderer = GetComponentInChildren<Renderer>();
-
-        if (cachedRenderer != null && cachedRenderer.enabled && cachedRenderer.gameObject.activeInHierarchy)
-            return cachedRenderer.bounds.center;
-
-        if (cachedCollider != null && cachedCollider.enabled && cachedCollider.gameObject.activeInHierarchy)
-            return cachedCollider.bounds.center;
-
-        return transform.position;
+        EnsureCaches();
+        return GameplayVisualUtility.ResolveVisualWorldCenter(transform, cachedRenderer, cachedCollider);
     }
 
-    /// <summary>Smashes the block: spawns break VFX, disables colliders & visuals, and returns to pool/deactivates.</summary>
+    /// <summary>Smashes the block: emits Break interaction for pooled VFX, disables colliders &amp; visuals, and hides/returns to ObjectPool.</summary>
     public void Break(Vector2 breakDirection = default)
     {
         if (IsBroken) return;
@@ -107,32 +91,14 @@ public class CrackedBlock : MonoBehaviour, ICrushable, IPlayerInteractable
         Vector3 breakCenter = ResolveVisualWorldCenter();
         LastBreakWorldPosition = breakCenter;
 
-        OnPlayerInteracted?.Invoke(new InteractionContext(InteractionKind.Break, breakCenter, lastImpactDirection));
+        InteractionContext context = new InteractionContext(InteractionKind.Break, breakCenter, lastImpactDirection);
+        OnPlayerInteracted?.Invoke(context);
+        PlayerInteractableEvents.Raise(this, context);
+
         OnBroken?.Invoke(this);
         OnAnyBroken?.Invoke(this);
 
-        if (allColliders != null)
-        {
-            for (int i = 0; i < allColliders.Length; i++)
-            {
-                if (allColliders[i] != null)
-                    allColliders[i].enabled = false;
-            }
-        }
-
-        if (intactVisual != null)
-            intactVisual.SetActive(false);
-
-        if (allRenderers != null)
-        {
-            for (int i = 0; i < allRenderers.Length; i++)
-            {
-                if (allRenderers[i] != null)
-                    allRenderers[i].enabled = false;
-            }
-        }
-
-        ObjectPoolManager.ReturnOrDeactivate(gameObject);
+        GameplayVisualUtility.HideAndReturnToPool(gameObject, allColliders, allRenderers);
     }
 
     /// <summary>Restores the block for a level reset or pool reuse.</summary>
@@ -143,28 +109,6 @@ public class CrackedBlock : MonoBehaviour, ICrushable, IPlayerInteractable
         lastImpactDirection = Vector2.zero;
         LastBreakDirection = Vector2.zero;
 
-        if (!gameObject.activeSelf)
-            gameObject.SetActive(true);
-
-        if (intactVisual != null)
-            intactVisual.SetActive(true);
-
-        if (allRenderers != null)
-        {
-            for (int i = 0; i < allRenderers.Length; i++)
-            {
-                if (allRenderers[i] != null)
-                    allRenderers[i].enabled = true;
-            }
-        }
-
-        if (allColliders != null)
-        {
-            for (int i = 0; i < allColliders.Length; i++)
-            {
-                if (allColliders[i] != null)
-                    allColliders[i].enabled = true;
-            }
-        }
+        GameplayVisualUtility.RestoreFromPool(gameObject, allColliders, allRenderers);
     }
 }

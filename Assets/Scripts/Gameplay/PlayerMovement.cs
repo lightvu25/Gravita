@@ -413,14 +413,36 @@ public class PlayerMovement : MonoBehaviour
                     ? stopHit.collider.GetComponentInParent<ICrushable>()
                     : null;
 
-                if (crushable != null && crushable.TryCrush(this))
+                if (crushable != null)
                 {
-                    Physics2D.SyncTransforms();
-                    float crushAdvance = Mathf.Min(stepBudget, Mathf.Max(0.01f, wallDistance + 0.01f));
-                    startPos += moveDirection * crushAdvance;
-                    TrackDistance(crushAdvance);
-                    stepBudget -= crushAdvance;
-                    continue;
+                    float originalWallDistance = wallDistance;
+                    Vector2 originalStartPos = startPos;
+                    float approachDist = Mathf.Min(stepBudget, Mathf.Max(0f, originalWallDistance));
+                    if (approachDist > 0f)
+                        TrackDistance(approachDist);
+
+                    if (crushable.TryCrush(this))
+                    {
+                        Physics2D.SyncTransforms();
+                        float crushAdvance = Mathf.Min(stepBudget, Mathf.Max(0.01f, originalWallDistance + 0.01f));
+                        startPos = originalStartPos + moveDirection * crushAdvance;
+                        float extraTrack = crushAdvance - approachDist;
+                        if (extraTrack > 0f)
+                            TrackDistance(extraTrack);
+                        stepBudget -= crushAdvance;
+                        continue;
+                    }
+
+                    if (originalWallDistance <= 0.001f && DepenetrateFromWalls())
+                        return;
+
+                    Vector2 crushRejectedStop = originalStartPos + moveDirection * maxTravelBeforeObstacle;
+                    MoveBodyImmediate(crushRejectedStop);
+                    LastSafePosition = new Vector3(crushRejectedStop.x, crushRejectedStop.y, transform.position.z);
+                    LastImpactPoint = stopHit.point;
+                    OnWallImpact?.Invoke(stopHit.normal);
+                    StopMoving(wallImpact: true);
+                    return;
                 }
 
                 if (wallDistance <= 0.001f && DepenetrateFromWalls())
@@ -733,6 +755,11 @@ public class PlayerMovement : MonoBehaviour
         return false;
     }
 
+    // Compensates for the intentional 0.001u wall/blunt stop clearance and Physics2D skin
+    // so a 3-cell slide from a wall stop (e.g. 2.999u) registers as 3 tiles (Cruise)
+    // and a 5-cell slide (e.g. 4.999u) registers as 5 tiles (KineticRam).
+    private const float TileBoundarySkinEpsilon = 0.05f;
+
     /// <summary>
     /// Accumulates dash distance and fires OnTileCrossed / OnVelocityTierChanged at each cell boundary.
     /// </summary>
@@ -740,7 +767,7 @@ public class PlayerMovement : MonoBehaviour
     {
         if (step <= 0f) return;
         dashDistance += step;
-        int tiles = Mathf.FloorToInt(dashDistance / cellSize);
+        int tiles = Mathf.FloorToInt((dashDistance / cellSize) + TileBoundarySkinEpsilon);
         if (tiles <= tilesTraveled) return;
 
         tilesTraveled = tiles;

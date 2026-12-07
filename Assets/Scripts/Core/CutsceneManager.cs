@@ -235,7 +235,7 @@ public class CutsceneManager : MonoBehaviour
             openingDirector.gameObject.SetActive(true);
             openingDirector.Play();
             transition.FadeIn(openingRevealDuration);
-            yield return StartCoroutine(WaitForDirectorOrSkip(openingDirector));
+            yield return StartCoroutine(WaitForDirector(openingDirector));
             openingDirector.gameObject.SetActive(false);
             HandleDirectorStopped(openingDirector);
         }
@@ -269,7 +269,7 @@ public class CutsceneManager : MonoBehaviour
             deathDirector.time = 0d;
             deathDirector.Evaluate();
             deathDirector.Play();
-            yield return StartCoroutine(WaitForDirectorOrSkip(deathDirector));
+            yield return StartCoroutine(WaitForDirector(deathDirector));
 
             deathDirector.Stop();
             deathDirector.time = 0d;
@@ -330,7 +330,7 @@ public class CutsceneManager : MonoBehaviour
         {
             goalDirector.gameObject.SetActive(true);
             goalDirector.Play();
-            yield return StartCoroutine(WaitForDirectorOrSkip(goalDirector));
+            yield return StartCoroutine(WaitForDirector(goalDirector));
             goalDirector.gameObject.SetActive(false);
             HandleDirectorStopped(goalDirector);
         }
@@ -559,34 +559,20 @@ public class CutsceneManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Waits for a director to finish; a double-tap fast-forwards it.
+    /// Waits strictly until the <see cref="PlayableDirector"/> finishes playing (no tap-to-skip).
     /// </summary>
-    private IEnumerator WaitForDirectorOrSkip(PlayableDirector director)
+    private IEnumerator WaitForDirector(PlayableDirector director)
     {
         if (director == null) yield break;
-
-        float lastInputTime = -10f;
-        float doubleTapThreshold = 0.5f;
 
         // Wait a frame in case Play() hasn't updated the state yet
         yield return null;
 
         // Wait strictly until the director finishes playing
-        while (director.state == PlayState.Playing)
+        while (director != null
+               && director.state == PlayState.Playing
+               && (director.extrapolationMode != DirectorWrapMode.Hold || director.time < director.duration))
         {
-            if (Input.anyKeyDown)
-            {
-                if (Time.unscaledTime - lastInputTime < doubleTapThreshold)
-                {
-                    // Double tap detected! Fast-forward cutscene.
-                    director.time = director.duration;
-                    director.Evaluate();
-                    director.Stop(); // Force state to end
-                    break;
-                }
-                lastInputTime = Time.unscaledTime;
-            }
-
             yield return null;
         }
     }

@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 public enum HazardActivationMode
 {
@@ -58,11 +59,14 @@ public class HazardActivation : MonoBehaviour, IHazardActivation, ISwitchable, I
     [Tooltip("Minimum velocity tier required to skate safely across this electrified floor.")]
     [SerializeField] private VelocityTier minimumSafeTier = VelocityTier.Cruise;
 
-    [Header("Visuals (Optional — Purely Driven by Logical State)")]
-    [SerializeField] private GameObject inactiveVisual;
-    [SerializeField] private GameObject warningVisual;
-    [SerializeField] private GameObject activeVisual;
-    [SerializeField] private SpriteRenderer fallbackSpriteRenderer;
+    [Header("Sprite Visuals (Optional — Purely Driven by Logical State)")]
+    [FormerlySerializedAs("fallbackSpriteRenderer")]
+    [SerializeField] private SpriteRenderer spriteRenderer;
+    [SerializeField] private Sprite inactiveSprite;
+    [SerializeField] private Sprite warningSprite;
+    [SerializeField] private Sprite activeSprite;
+
+    [Header("Fallback State Tints (Used when State Sprites are Unassigned)")]
     [SerializeField] private Color inactiveTint = new Color(0.35f, 0.45f, 0.55f, 0.3f);
     [SerializeField] private Color warningTint = new Color(1f, 0.68f, 0.15f, 0.78f);
     [SerializeField] private Color activeTint = new Color(1f, 0.18f, 0.28f, 1f);
@@ -82,14 +86,17 @@ public class HazardActivation : MonoBehaviour, IHazardActivation, ISwitchable, I
         && (mode == HazardActivationMode.SkateVelocityGate || CurrentPhase == HazardCyclePhase.Active);
 
     private Hazard hazard;
+    private Sprite defaultBaseSprite;
     private float lastClockTime;
     private bool isHaltedForDeath;
 
     private void Awake()
     {
         hazard = GetComponent<Hazard>();
-        if (fallbackSpriteRenderer == null)
-            fallbackSpriteRenderer = GetComponentInChildren<SpriteRenderer>();
+        if (spriteRenderer == null)
+            spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+        if (spriteRenderer != null)
+            defaultBaseSprite = spriteRenderer.sprite;
 
         IsPowered = poweredByDefault;
         EvaluateAndApply(0f, checkOverlapOnActivate: false);
@@ -316,26 +323,26 @@ public class HazardActivation : MonoBehaviour, IHazardActivation, ISwitchable, I
 
     private void ApplyVisualState(HazardCyclePhase phase)
     {
-        if (inactiveVisual != null) inactiveVisual.SetActive(phase == HazardCyclePhase.Inactive);
-        if (warningVisual != null) warningVisual.SetActive(phase == HazardCyclePhase.Warning);
-        if (activeVisual != null) activeVisual.SetActive(phase == HazardCyclePhase.Active);
+        if (spriteRenderer == null || (hazard != null && hazard.IsFrozen))
+            return;
 
-        if (fallbackSpriteRenderer != null && (hazard == null || !hazard.IsFrozen))
+        Sprite chosenSprite = phase switch
         {
-            if (mode == HazardActivationMode.SkateVelocityGate && phase == HazardCyclePhase.Active)
+            HazardCyclePhase.Active  => activeSprite,
+            HazardCyclePhase.Warning => warningSprite,
+            _                        => inactiveSprite,
+        };
+
+        Color fallbackTint = (mode == HazardActivationMode.SkateVelocityGate && phase == HazardCyclePhase.Active)
+            ? skateTint
+            : phase switch
             {
-                fallbackSpriteRenderer.color = skateTint;
-            }
-            else
-            {
-                fallbackSpriteRenderer.color = phase switch
-                {
-                    HazardCyclePhase.Active   => activeTint,
-                    HazardCyclePhase.Warning  => warningTint,
-                    _                         => inactiveTint,
-                };
-            }
-        }
+                HazardCyclePhase.Active  => activeTint,
+                HazardCyclePhase.Warning => warningTint,
+                _                        => inactiveTint,
+            };
+
+        GameplayVisualUtility.ApplySpriteOrTint(spriteRenderer, chosenSprite, defaultBaseSprite, fallbackTint);
     }
 }
 

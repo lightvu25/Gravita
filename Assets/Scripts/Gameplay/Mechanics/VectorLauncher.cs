@@ -4,12 +4,12 @@ using UnityEngine;
 /// Vector Launcher (Phase Launch): fires Subject G-0 from this tile directly to an
 /// Inspector-editable <see cref="landingTarget"/> position — phasing cleanly through
 /// walls, gates, floor tiles, and hazards during transit — then resumes sliding along
-/// the post-landing cardinal direction at <see cref="VelocityTier.KineticRam"/> speed.
+/// the resolved cardinal direction at <see cref="VelocityTier.KineticRam"/> speed.
 ///
-/// Also triggers if the player starts or comes to rest on this tile, and disarms until
-/// the player exits the cell so it can never re-trigger in an infinite same-tile loop.
+/// Shares direction, sprite-facing-aware visual rotation, and Gizmo helpers with
+/// <see cref="VectorPad"/> via <see cref="DirectionalMazeTile"/>.
 /// </summary>
-public class VectorLauncher : MazeTile, ICellInteraction, ILevelClockListener
+public class VectorLauncher : DirectionalMazeTile, ILevelClockListener
 {
     [Header("Editable Landing Position")]
     [Tooltip("Drag this child/scene Transform in the Scene View to place the exact landing cell after launching.")]
@@ -21,12 +21,9 @@ public class VectorLauncher : MazeTile, ICellInteraction, ILevelClockListener
     [Tooltip("When enabled and a LevelRoot Grid exists, snaps the landing position to the nearest grid cell centre.")]
     [SerializeField] private bool snapLandingToGridCell = false;
 
-    [Header("Post-Landing Slide")]
-    [Tooltip("Automatically derive the post-landing cardinal slide direction from (Landing - Launcher).")]
+    [Header("Launch Settings")]
+    [Tooltip("When enabled, derives the slide & visual direction from (LandingTarget - Launcher) instead of the Direction field above.")]
     [SerializeField] private bool autoDirectionFromLanding = true;
-
-    [Tooltip("Explicit post-landing slide direction used when Auto Direction From Landing is unchecked.")]
-    [SerializeField] private CardinalDirection postLandingDirection = CardinalDirection.Right;
 
     [Tooltip("Minimum velocity tier granted on launch (default KineticRam = smashes CrackedBlocks on landing).")]
     [SerializeField] private VelocityTier launchTier = VelocityTier.KineticRam;
@@ -34,12 +31,10 @@ public class VectorLauncher : MazeTile, ICellInteraction, ILevelClockListener
     [Tooltip("Speed multiplier applied during the Phase Launch transit.")]
     [SerializeField, Min(0.5f)] private float phaseSpeedMultiplier = 1.6f;
 
-    [Header("Visuals (Optional)")]
-    [SerializeField] private Transform directionalVisual;
-    [SerializeField] private bool autoRotateVisual = true;
-
     public Transform LandingTarget => landingTarget;
-    public int Priority => CellInteractionPriority.Launcher;
+    public override int Priority => CellInteractionPriority.Launcher;
+
+    protected override Transform PreservedWorldPositionChild => landingTarget;
 
     private static readonly Collider2D[] wallProbeBuffer = new Collider2D[12];
     private LevelRoot levelRoot;
@@ -47,16 +42,17 @@ public class VectorLauncher : MazeTile, ICellInteraction, ILevelClockListener
 
     protected override void Awake()
     {
-        base.Awake();
         levelRoot = GetComponentInParent<LevelRoot>();
-        ApplyVisualRotation();
+        base.Awake();
     }
 
-    private void OnValidate()
+    protected override void OnValidate()
     {
         phaseSpeedMultiplier = Mathf.Max(0.5f, phaseSpeedMultiplier);
-        ApplyVisualRotation();
+        base.OnValidate();
     }
+
+    protected override Vector2 ResolveVisualDirectionVector() => GetResolvedPostDirection();
 
     public Vector2 GetResolvedLandingPosition()
     {
@@ -95,20 +91,10 @@ public class VectorLauncher : MazeTile, ICellInteraction, ILevelClockListener
                 return CardinalDirectionUtil.SnapToCardinal(delta);
         }
 
-        return CardinalDirectionUtil.ToVector2(postLandingDirection);
+        return OutgoingVector;
     }
 
-    private void ApplyVisualRotation()
-    {
-        if (!autoRotateVisual || directionalVisual == null) return;
-        Vector2 dir = GetResolvedPostDirection();
-        CardinalDirection card = CardinalDirectionUtil.FromVector2(dir);
-        directionalVisual.localRotation = Quaternion.Euler(0f, 0f, CardinalDirectionUtil.ToZAngleDegrees(card));
-    }
-
-    public bool BlocksEntryFrom(Vector2 incomingDirection) => false;
-
-    public CellOutcome ResolveAtCenter(PlayerMovement player, Vector2 incomingDirection)
+    public override CellOutcome ResolveAtCenter(PlayerMovement player, Vector2 incomingDirection)
     {
         if (disarmedWhileOccupying)
             return CellOutcome.Continue();
@@ -188,22 +174,18 @@ public class VectorLauncher : MazeTile, ICellInteraction, ILevelClockListener
 #if UNITY_EDITOR
     private void OnDrawGizmos()
     {
-        Vector3 start = transform.position;
+        Vector3 start = new Vector3(CellCenter.x, CellCenter.y, transform.position.z);
         Vector2 landing2D = GetResolvedLandingPosition();
         Vector3 end = new Vector3(landing2D.x, landing2D.y, start.z);
         bool blocked = IsLandingBlockedByUnbreakableWall(landing2D, null);
 
-        Gizmos.color = blocked ? new Color(1f, 0.25f, 0.25f, 0.9f) : new Color(0.55f, 0.95f, 1f, 0.9f);
+        Color gizmoColor = blocked ? new Color(1f, 0.25f, 0.25f, 0.9f) : new Color(0.55f, 0.95f, 1f, 0.9f);
+        Gizmos.color = gizmoColor;
         Gizmos.DrawLine(start, end);
         Gizmos.DrawWireCube(end, Vector3.one * (CellSize * 0.85f));
 
         Vector3 postDir = (Vector3)GetResolvedPostDirection(landing2D);
-        Vector3 arrowTip = end + postDir * 0.45f;
-        Vector3 perp = new Vector3(-postDir.y, postDir.x, 0f) * 0.15f;
-        Gizmos.DrawLine(end, arrowTip);
-        Gizmos.DrawLine(arrowTip, arrowTip - postDir * 0.18f + perp);
-        Gizmos.DrawLine(arrowTip, arrowTip - postDir * 0.18f - perp);
+        DrawDirectionArrowGizmo(end, end + postDir * 0.45f, postDir, headLength: 0.18f, gizmoColor);
     }
 #endif
 }
-

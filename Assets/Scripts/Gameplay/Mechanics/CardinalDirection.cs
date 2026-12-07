@@ -40,7 +40,20 @@ public static class CardinalDirectionUtil
             : new Vector2(0f, Mathf.Sign(v.y));
     }
 
-    public static float ToZAngleDegrees(CardinalDirection direction)
+    /// <summary>
+    /// Returns the 2D Z-rotation angle (degrees, CCW) to orient a sprite whose unrotated art faces
+    /// <paramref name="defaultSpriteFacing"/> (defaults to <see cref="CardinalDirection.Up"/>) toward
+    /// <paramref name="direction"/>.
+    /// </summary>
+    public static float ToZAngleDegrees(
+        CardinalDirection direction,
+        CardinalDirection defaultSpriteFacing = CardinalDirection.Up)
+    {
+        float delta = Mathf.Repeat(GetStandardAngle(direction) - GetStandardAngle(defaultSpriteFacing), 360f);
+        return delta > 180f ? delta - 360f : delta;
+    }
+
+    private static float GetStandardAngle(CardinalDirection direction)
     {
         return direction switch
         {

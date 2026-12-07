@@ -53,8 +53,7 @@ public class StarCollectFeedback : MonoBehaviour
     {
         if (star == null) return;
 
-        bool hasPerPrefabShake = star.TryGetComponent<InteractionEffectPlayer>(out var iep) && iep.HasConfiguredShake;
-        if (!hasPerPrefabShake && starShake > 0f && CinemachineCameraShake2D.Instance != null)
+        if (!InteractionEffectPlayer.HasConfiguredShakeOn(star) && starShake > 0f && CinemachineCameraShake2D.Instance != null)
         {
             Vector2 travelDir = PlayerMovement.Instance != null && PlayerMovement.Instance.LastMoveDirection != Vector2.zero
                 ? PlayerMovement.Instance.LastMoveDirection
@@ -62,24 +61,22 @@ public class StarCollectFeedback : MonoBehaviour
             CinemachineCameraShake2D.Instance.ShakeCamera(travelDir, starShake);
         }
 
+        if (InteractionEffectPlayer.HasConfiguredEffectOn(star, InteractionKind.Collect))
+            return;
+
         Vector3 pos = star.LastCollectWorldPosition;
-
-        if (!star.HasCustomParticleEffect && starParticlePrefab != null)
-            ParticleSpawner.SpawnEffect(starParticlePrefab, pos, Quaternion.identity);
-
-        if (!star.HasCustomAnimationEffect && starAnimationPrefab != null)
-            PrefabAnimationSpawner.SpawnEffect(starAnimationPrefab, pos, Quaternion.identity);
+        VfxSpawner.Spawn(starParticlePrefab, pos, Quaternion.identity);
+        VfxSpawner.Spawn(starAnimationPrefab, pos, Quaternion.identity);
     }
 
     private void HandleCollectibleCollected(Collectible collectible)
     {
         if (collectible == null || collectible.IsStar) return;
+        if (InteractionEffectPlayer.HasConfiguredEffectOn(collectible, InteractionKind.Collect))
+            return;
+
         Vector3 pos = collectible.LastCollectWorldPosition;
-
-        if (!collectible.HasCustomParticleEffect && collectibleParticlePrefab != null)
-            ParticleSpawner.SpawnEffect(collectibleParticlePrefab, pos, Quaternion.identity);
-
-        if (!collectible.HasCustomAnimationEffect && collectibleAnimationPrefab != null)
-            PrefabAnimationSpawner.SpawnEffect(collectibleAnimationPrefab, pos, Quaternion.identity);
+        VfxSpawner.Spawn(collectibleParticlePrefab, pos, Quaternion.identity);
+        VfxSpawner.Spawn(collectibleAnimationPrefab, pos, Quaternion.identity);
     }
 }

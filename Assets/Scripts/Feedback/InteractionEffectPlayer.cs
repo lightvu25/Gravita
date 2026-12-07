@@ -73,6 +73,28 @@ public class InteractionEffectPlayer : MonoBehaviour
     private Collider2D cachedCollider;
 
     /// <summary>
+    /// Returns true when <paramref name="source"/> carries an <see cref="InteractionEffectPlayer"/>
+    /// with at least one effect prefab configured for <paramref name="kind"/>.
+    /// </summary>
+    public static bool HasConfiguredEffectOn(Component source, InteractionKind kind)
+    {
+        return source != null
+            && source.TryGetComponent(out InteractionEffectPlayer player)
+            && player.HasConfiguredEffectFor(kind);
+    }
+
+    /// <summary>
+    /// Returns true when <paramref name="source"/> carries an <see cref="InteractionEffectPlayer"/>
+    /// with camera shake configured.
+    /// </summary>
+    public static bool HasConfiguredShakeOn(Component source)
+    {
+        return source != null
+            && source.TryGetComponent(out InteractionEffectPlayer player)
+            && player.HasConfiguredShake;
+    }
+
+    /// <summary>
     /// True if at least one non-null effect prefab is configured on this component.
     /// </summary>
     public bool HasConfiguredEffects => HasConfiguredEffectFor(InteractionKind.Any);
@@ -229,14 +251,10 @@ public class InteractionEffectPlayer : MonoBehaviour
     {
         if (cachedRenderer == null)
             cachedRenderer = GetComponentInChildren<Renderer>();
+        if (cachedCollider == null)
+            cachedCollider = GetComponent<Collider2D>();
 
-        if (cachedRenderer != null && cachedRenderer.enabled && cachedRenderer.gameObject.activeInHierarchy)
-            return cachedRenderer.bounds.center;
-
-        if (cachedCollider != null && cachedCollider.enabled && cachedCollider.gameObject.activeInHierarchy)
-            return cachedCollider.bounds.center;
-
-        return transform.position;
+        return GameplayVisualUtility.ResolveVisualWorldCenter(transform, cachedRenderer, cachedCollider);
     }
 }
 

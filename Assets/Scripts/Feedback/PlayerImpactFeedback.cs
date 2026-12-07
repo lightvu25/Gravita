@@ -132,6 +132,7 @@ public class PlayerImpactFeedback : MonoBehaviour
 
         MazeTile.OnAnyPlayerInteracted += HandleTileInteracted;
         CrackedBlock.OnAnyBroken += HandleBlockBroken;
+        PlayerInteractableEvents.OnAnyInteracted += HandleAnyInteracted;
     }
 
     private void OnDisable()
@@ -146,6 +147,7 @@ public class PlayerImpactFeedback : MonoBehaviour
 
         MazeTile.OnAnyPlayerInteracted -= HandleTileInteracted;
         CrackedBlock.OnAnyBroken -= HandleBlockBroken;
+        PlayerInteractableEvents.OnAnyInteracted -= HandleAnyInteracted;
         RestoreHitStopState();
     }
 
@@ -248,13 +250,13 @@ public class PlayerImpactFeedback : MonoBehaviour
         if (impactBurstPrefab != null)
         {
             Quaternion burstRot = VfxRotationUtility.ResolveRotationForPrefab(impactBurstPrefab, true, normal);
-            ParticleSpawner.SpawnEffect(impactBurstPrefab, contact, burstRot);
+            VfxSpawner.Spawn(impactBurstPrefab, contact, burstRot);
         }
 
         if (impactAnimationPrefab != null)
         {
             Quaternion animRot = VfxRotationUtility.ResolveRotationForPrefab(impactAnimationPrefab, true, normal);
-            PrefabAnimationSpawner.SpawnEffect(impactAnimationPrefab, contact, animRot);
+            VfxSpawner.Spawn(impactAnimationPrefab, contact, animRot);
         }
     }
 
@@ -285,34 +287,37 @@ public class PlayerImpactFeedback : MonoBehaviour
                 PulseHitStop(blockBreakHitStop);
             }
         }
-
-        if (block.HasCustomBreakEffect) return;
-        Vector3 pos = block.LastBreakWorldPosition != Vector3.zero
-            ? block.LastBreakWorldPosition
-            : block.transform.position;
-
-        SpawnFallbackBreakEffect(pos, dir);
     }
 
     /// <summary>
-    /// Spawns the shared fallback break particle/animation prefabs at <paramref name="worldPos"/>
-    /// when a broken block, floor, or trap has no custom <see cref="InteractionEffectPlayer"/> break rule.
+    /// Spawns shared fallback break VFX whenever any breakable entity (CrackedBlock, BrittleFloor,
+    /// FailingTile, breakable Hazard) emits <see cref="InteractionKind.Break"/> without a configured
+    /// per-prefab <see cref="InteractionEffectPlayer"/> break effect.
     /// </summary>
-    public static void SpawnFallbackBreakEffect(Vector3 worldPos, Vector2 direction)
+    private void HandleAnyInteracted(Component source, InteractionContext context)
     {
-        if (Instance == null) return;
+        if (context.Kind != InteractionKind.Break)
+            return;
 
-        Vector2 dir = direction != Vector2.zero ? direction : Vector2.down;
-        if (Instance.blockBreakParticlePrefab != null)
+        if (InteractionEffectPlayer.HasConfiguredEffectOn(source, InteractionKind.Break))
+            return;
+
+        Vector2 dir = context.Direction != Vector2.zero
+            ? context.Direction
+            : (movement != null && movement.LastMoveDirection != Vector2.zero
+                ? movement.LastMoveDirection
+                : Vector2.down);
+
+        if (blockBreakParticlePrefab != null)
         {
-            Quaternion particleRot = VfxRotationUtility.ResolveRotationForPrefab(Instance.blockBreakParticlePrefab, true, dir);
-            ParticleSpawner.SpawnEffect(Instance.blockBreakParticlePrefab, worldPos, particleRot);
+            Quaternion particleRot = VfxRotationUtility.ResolveRotationForPrefab(blockBreakParticlePrefab, true, dir);
+            VfxSpawner.Spawn(blockBreakParticlePrefab, context.VisualCenter, particleRot);
         }
 
-        if (Instance.blockBreakAnimationPrefab != null)
+        if (blockBreakAnimationPrefab != null)
         {
-            Quaternion animRot = VfxRotationUtility.ResolveRotationForPrefab(Instance.blockBreakAnimationPrefab, true, dir);
-            PrefabAnimationSpawner.SpawnEffect(Instance.blockBreakAnimationPrefab, worldPos, animRot);
+            Quaternion animRot = VfxRotationUtility.ResolveRotationForPrefab(blockBreakAnimationPrefab, true, dir);
+            VfxSpawner.Spawn(blockBreakAnimationPrefab, context.VisualCenter, animRot);
         }
     }
 

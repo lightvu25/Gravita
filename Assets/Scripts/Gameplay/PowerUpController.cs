@@ -1097,13 +1097,21 @@ public class PowerUpController : MonoBehaviour
                 Collider2D col = cellOverlapBuffer[i];
                 if (col == null) continue;
 
-                // 1. Check for breakable wall (CrackedBlock)
+                // 1. Check for breakable wall / brittle floor (CrackedBlock / BrittleFloor)
                 if (wallsBroken < maxWalls)
                 {
                     CrackedBlock cracked = col.GetComponentInParent<CrackedBlock>();
                     if (cracked != null && !cracked.IsBroken)
                     {
                         cracked.Break(dir);
+                        wallsBroken++;
+                        continue;
+                    }
+
+                    BrittleFloor brittle = col.GetComponentInParent<BrittleFloor>();
+                    if (brittle != null && !brittle.IsShattered)
+                    {
+                        brittle.Shatter(dir);
                         wallsBroken++;
                         continue;
                     }

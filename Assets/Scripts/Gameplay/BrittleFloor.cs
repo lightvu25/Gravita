@@ -2,30 +2,32 @@ using UnityEngine;
 
 /// <summary>
 /// Brittle Flagstone (World 1 signature): safely walkable at Tier 1 (Drift),
-/// but shatters into break particles and returns to pool / deactivates when crossed at Tier 2+,
-/// leaving an open walkable floor cell behind.
+/// but shatters into open walkable floor when crossed at Tier 2+ (Cruise / KineticRam)
+/// or hit by the Breaker power-up, returning cleanly to <see cref="ObjectPoolManager"/>.
+///
+/// Break particles &amp; camera shake are configured solely on <see cref="InteractionEffectPlayer"/>
+/// (with global fallback in <see cref="PlayerImpactFeedback"/>).
+/// Implements <see cref="ICellInteraction"/> so velocity tier is evaluated deterministically at the exact
+/// cell centre (after <see cref="PlayerMovement"/> accumulates full tile travel distance for this cell).
 /// </summary>
-public class BrittleFloor : MazeTile
+public class BrittleFloor : MazeTile, ICellInteraction
 {
     [Tooltip("Crossing at or above this tier shatters the floor.")]
     [SerializeField] private VelocityTier shatterTier = VelocityTier.Cruise;
 
-    [Tooltip("Optional floor visual disabled when the floor shatters.")]
-    [SerializeField] private GameObject intactVisual;
+    [Header("Sprite Visual (Optional)")]
+    [Tooltip("Optional sprite shown after a safe low-speed (Drift) crossing cracks the surface. Intact sprite comes directly from the SpriteRenderer.")]
+    [SerializeField] private Sprite crackedSprite;
 
-    [Tooltip("Legacy pit collider field kept disabled so shattered cells become open walkable floor.")]
-    [SerializeField] private Collider2D pitCollider;
-
-    [Tooltip("Subtle camera shake emitted when this floor shatters (if InteractionEffectPlayer does not supply one).")]
-    [SerializeField, Min(0f)] private float shatterShakeForce = 0.12f;
-
+    public int Priority => CellInteractionPriority.FailingTile;
     public bool IsShattered { get; private set; }
 
     public event System.Action<BrittleFloor> OnShattered;
 
+    private SpriteRenderer cachedSpriteRenderer;
+    private Sprite defaultSprite;
     private Collider2D entryTriggerCollider;
     private Renderer[] allRenderers;
-    private InteractionEffectPlayer interactionEffectPlayer;
 
     protected override void Awake()
     {
@@ -38,79 +40,56 @@ public class BrittleFloor : MazeTile
         if (entryTriggerCollider == null)
             entryTriggerCollider = GetComponent<Collider2D>();
 
-        // Guard against legacy prefab mis-wiring where pitCollider pointed at the trigger entry collider itself.
-        if (pitCollider != null && (pitCollider == entryTriggerCollider || pitCollider.isTrigger))
-            pitCollider = null;
-
-        if (pitCollider != null)
-            pitCollider.enabled = false;
-
         if (entryTriggerCollider != null)
         {
             entryTriggerCollider.isTrigger = true;
             entryTriggerCollider.enabled = true;
         }
 
+        if (cachedSpriteRenderer == null)
+            cachedSpriteRenderer = GetComponentInChildren<SpriteRenderer>(true);
+
+        if (cachedSpriteRenderer != null && defaultSprite == null)
+            defaultSprite = cachedSpriteRenderer.sprite;
+
         if (allRenderers == null || allRenderers.Length == 0)
             allRenderers = GetComponentsInChildren<Renderer>(true);
+    }
 
-        if (interactionEffectPlayer == null)
-            interactionEffectPlayer = GetComponent<InteractionEffectPlayer>();
+    public bool BlocksEntryFrom(Vector2 incomingDirection) => false;
+
+    public CellOutcome ResolveAtCenter(PlayerMovement player, Vector2 incomingDirection)
+    {
+        if (IsShattered || player == null)
+            return CellOutcome.Continue();
+
+        if (player.CurrentTier < shatterTier)
+        {
+            GameplayVisualUtility.ApplySprite(cachedSpriteRenderer, crackedSprite, defaultSprite);
+            RaisePlayerInteracted(InteractionKind.Crack, incomingDirection);
+            return CellOutcome.Continue();
+        }
+
+        Shatter(incomingDirection);
+        return CellOutcome.Continue();
     }
 
     protected override void OnPlayerEnter(PlayerMovement player)
     {
-        if (IsShattered) return;
-
-        if (player.CurrentTier < shatterTier)
-        {
-            RaisePlayerInteracted(InteractionKind.Crack, player.CurrentDirection);
-            return;
-        }
-
-        Shatter(player.CurrentDirection);
+        ResolveAtCenter(player, player != null ? player.CurrentDirection : Vector2.zero);
     }
 
-    private void Shatter(Vector2 direction)
+    /// <summary>Shatters the brittle floor: emits Break interaction for pooled VFX, disables visuals/collider, and returns to ObjectPool.</summary>
+    public void Shatter(Vector2 direction = default)
     {
         if (IsShattered) return;
         EnsureCaches();
         IsShattered = true;
 
-        Vector3 breakCenter = ResolveVisualWorldCenter();
         RaisePlayerInteracted(InteractionKind.Break, direction);
-
-        if (interactionEffectPlayer == null || !interactionEffectPlayer.HasConfiguredEffectFor(InteractionKind.Break))
-            PlayerImpactFeedback.SpawnFallbackBreakEffect(breakCenter, direction);
-
-        if (shatterShakeForce > 0f
-            && CinemachineCameraShake2D.Instance != null
-            && (interactionEffectPlayer == null || !interactionEffectPlayer.HasConfiguredShake))
-        {
-            Vector2 shakeDir = direction != Vector2.zero ? direction : Vector2.down;
-            CinemachineCameraShake2D.Instance.ShakeCamera(shakeDir, shatterShakeForce);
-        }
-
-        if (entryTriggerCollider != null)
-            entryTriggerCollider.enabled = false;
-
-        if (pitCollider != null)
-            pitCollider.enabled = false;
-
-        if (intactVisual != null)
-            intactVisual.SetActive(false);
-
-        if (allRenderers != null)
-        {
-            for (int i = 0; i < allRenderers.Length; i++)
-            {
-                if (allRenderers[i] != null)
-                    allRenderers[i].enabled = false;
-            }
-        }
-
         OnShattered?.Invoke(this);
-        ObjectPoolManager.ReturnOrDeactivate(gameObject);
+
+        GameplayVisualUtility.HideAndReturnToPool(gameObject, entryTriggerCollider, allRenderers);
     }
 
     public override void ResetTile()
@@ -118,28 +97,10 @@ public class BrittleFloor : MazeTile
         EnsureCaches();
         IsShattered = false;
 
-        if (!gameObject.activeSelf)
-            gameObject.SetActive(true);
-
-        if (intactVisual != null)
-            intactVisual.SetActive(true);
-
-        if (allRenderers != null)
-        {
-            for (int i = 0; i < allRenderers.Length; i++)
-            {
-                if (allRenderers[i] != null)
-                    allRenderers[i].enabled = true;
-            }
-        }
-
+        GameplayVisualUtility.RestoreFromPool(gameObject, entryTriggerCollider, allRenderers);
         if (entryTriggerCollider != null)
-        {
             entryTriggerCollider.isTrigger = true;
-            entryTriggerCollider.enabled = true;
-        }
 
-        if (pitCollider != null)
-            pitCollider.enabled = false;
+        GameplayVisualUtility.ApplySprite(cachedSpriteRenderer, defaultSprite, null);
     }
 }

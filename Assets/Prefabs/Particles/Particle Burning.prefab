@@ -1545,12 +1545,7 @@ ParticleSystem:
     uvChannelMask: -1
     rowMode: 1
     sprites:
-    - sprite: {fileID: -4386965139770632986, guid: 119a2b68126485840ae84aa8b635af86, type: 3}
-    - sprite: {fileID: 1201802208332204593, guid: 119a2b68126485840ae84aa8b635af86, type: 3}
-    - sprite: {fileID: 1887462985398039773, guid: 119a2b68126485840ae84aa8b635af86, type: 3}
-    - sprite: {fileID: -3419336068314259914, guid: 119a2b68126485840ae84aa8b635af86, type: 3}
-    - sprite: {fileID: -8434965035818617461, guid: 119a2b68126485840ae84aa8b635af86, type: 3}
-    - sprite: {fileID: -5479273355181988670, guid: 119a2b68126485840ae84aa8b635af86, type: 3}
+    - sprite: {fileID: 7685754415199908068, guid: 70da626d95cfd7c4bb0a52313539c25a, type: 3}
     flipU: 0
     flipV: 0
   VelocityModule:
@@ -4845,7 +4840,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: bb0b24cde7e47d94197cb924427565a7, type: 2}
+  - {fileID: 2100000, guid: 5966dbf508b9a9e489aaf7760b55fbea, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

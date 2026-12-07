@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 /// <summary>
 /// Energy Gate: a cyber security barrier with explicit Open and Closed states.
@@ -23,15 +24,24 @@ public class EnergyGate : MonoBehaviour, ISwitchable, ILevelClockListener, IPlay
     [Tooltip("If false (default), Powered = Open. If true, Powered = Closed.")]
     [SerializeField] private bool invertPower = false;
 
-    [Header("Collider & Visuals (Pre-wired on Prefab)")]
+    [Header("Collider & Sprite Visuals (Pre-wired on Prefab)")]
     [Tooltip("Non-trigger Collider2D on the Wall layer enabled when Closed.")]
     [SerializeField] private Collider2D solidBarrierCollider;
 
-    [SerializeField] private GameObject closedVisual;
-    [SerializeField] private GameObject openVisual;
+    [FormerlySerializedAs("fallbackSpriteRenderer")]
+    [Tooltip("SpriteRenderer displaying the gate state (auto-resolved if left empty).")]
+    [SerializeField] private SpriteRenderer spriteRenderer;
 
-    [Tooltip("Optional SpriteRenderer tinted/faded to reflect Open vs Closed on single-sprite placeholder prefabs.")]
-    [SerializeField] private SpriteRenderer fallbackSpriteRenderer;
+    [Tooltip("Sprite displayed when the gate is Closed (blocking).")]
+    [SerializeField] private Sprite closedSprite;
+
+    [Tooltip("Optional sprite displayed while waiting for the player to vacate the cell before closing.")]
+    [SerializeField] private Sprite deferredCloseSprite;
+
+    [Tooltip("Sprite displayed when the gate is Open (passable).")]
+    [SerializeField] private Sprite openSprite;
+
+    [Header("Fallback State Tints (Used when State Sprites are Unassigned)")]
     [SerializeField] private Color closedTint = new Color(1f, 0.78f, 0.18f, 1f);
     [SerializeField] private Color deferredCloseTint = new Color(1f, 0.5f, 0.15f, 0.55f);
     [SerializeField] private Color openTint = new Color(0.25f, 0.95f, 0.85f, 0.22f);
@@ -44,6 +54,7 @@ public class EnergyGate : MonoBehaviour, ISwitchable, ILevelClockListener, IPlay
     public bool IsPassable => IsLogicalOpen || pendingDeferredClose;
 
     private static readonly Collider2D[] overlapBuffer = new Collider2D[8];
+    private Sprite defaultBaseSprite;
     private bool pendingDeferredClose;
 
     private void Awake()
@@ -51,8 +62,11 @@ public class EnergyGate : MonoBehaviour, ISwitchable, ILevelClockListener, IPlay
         if (solidBarrierCollider == null)
             solidBarrierCollider = GetComponent<Collider2D>();
 
-        if (fallbackSpriteRenderer == null)
-            fallbackSpriteRenderer = GetComponentInChildren<SpriteRenderer>();
+        if (spriteRenderer == null)
+            spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+
+        if (spriteRenderer != null)
+            defaultBaseSprite = spriteRenderer.sprite;
 
         int wallLayer = LayerMask.NameToLayer("Wall");
         if (wallLayer >= 0 && solidBarrierCollider != null && solidBarrierCollider.gameObject.layer != wallLayer)
@@ -94,7 +108,9 @@ public class EnergyGate : MonoBehaviour, ISwitchable, ILevelClockListener, IPlay
         if (previousLogicalOpen != targetOpen)
         {
             OnGateOpenStateChanged?.Invoke(targetOpen);
-            OnPlayerInteracted?.Invoke(new InteractionContext(InteractionKind.Switch, transform.position, Vector2.zero));
+            InteractionContext context = new InteractionContext(InteractionKind.Switch, ResolveCellWorldCenter(), Vector2.zero);
+            OnPlayerInteracted?.Invoke(context);
+            PlayerInteractableEvents.Raise(this, context);
         }
     }
 
@@ -131,28 +147,35 @@ public class EnergyGate : MonoBehaviour, ISwitchable, ILevelClockListener, IPlay
         if (solidBarrierCollider != null)
             solidBarrierCollider.enabled = !open;
 
-        if (closedVisual != null)
-            closedVisual.SetActive(!open);
-
-        if (openVisual != null)
-            openVisual.SetActive(open);
-
-        if (fallbackSpriteRenderer != null)
+        if (spriteRenderer != null)
         {
-            if (!open)
-                fallbackSpriteRenderer.color = closedTint;
-            else if (pendingDeferredClose)
-                fallbackSpriteRenderer.color = deferredCloseTint;
-            else
-                fallbackSpriteRenderer.color = openTint;
+            Sprite chosenSprite = !open
+                ? closedSprite
+                : (pendingDeferredClose
+                    ? (deferredCloseSprite != null ? deferredCloseSprite : openSprite)
+                    : openSprite);
+
+            Color fallbackTint = !open
+                ? closedTint
+                : (pendingDeferredClose ? deferredCloseTint : openTint);
+
+            GameplayVisualUtility.ApplySpriteOrTint(spriteRenderer, chosenSprite, defaultBaseSprite, fallbackTint);
         }
 
         Physics2D.SyncTransforms();
     }
 
+    public Vector2 ResolveCellWorldCenter()
+    {
+        if (solidBarrierCollider == null)
+            solidBarrierCollider = GetComponent<Collider2D>();
+
+        return GameplayVisualUtility.ResolveColliderCenter(transform, solidBarrierCollider);
+    }
+
     private bool IsPlayerOverlappingGateCell()
     {
-        Vector2 center = transform.position;
+        Vector2 center = ResolveCellWorldCenter();
         Vector2 probe = Vector2.one * (cellSize * 0.8f);
         int count = Physics2D.OverlapBox(center, probe, 0f, ContactFilter2D.noFilter, overlapBuffer);
         for (int i = 0; i < count; i++)
@@ -170,8 +193,7 @@ public class EnergyGate : MonoBehaviour, ISwitchable, ILevelClockListener, IPlay
     {
         bool open = Application.isPlaying ? IsPassable : defaultOpen;
         Gizmos.color = open ? new Color(0.2f, 1f, 0.6f, 0.5f) : new Color(1f, 0.75f, 0.15f, 0.85f);
-        Gizmos.DrawWireCube(transform.position, Vector3.one * (cellSize * 0.9f));
+        Gizmos.DrawWireCube(ResolveCellWorldCenter(), Vector3.one * (cellSize * 0.9f));
     }
 #endif
 }
-
