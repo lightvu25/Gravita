@@ -135,6 +135,10 @@ public class GameplayHapticsFeedback : MonoBehaviour
             case FailingTile _ when context.Kind == InteractionKind.Crack:
                 GameHaptics.Play(HapticEvent.FloorCrack);
                 break;
+
+            case LevelExit _ when context.Kind == InteractionKind.Exit:
+                GameHaptics.Play(HapticEvent.GoalReached);
+                break;
         }
     }
 }

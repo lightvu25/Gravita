@@ -342,7 +342,11 @@ public class PlayerMovement : MonoBehaviour
                 : (wallDistance >= 0f ? Mathf.Max(0f, wallDistance - 0.001f) : stepBudget);
 
             // Check whether a cell centre with ICellInteraction(s) is crossed within maxTravelBeforeObstacle.
-            if (TryFindNearestCellCenterAhead(startPos, moveDirection, maxTravelBeforeObstacle, out Vector2 targetCenter, out float centerDist))
+            // When terminating at a wall/blunt stop, allow a small clearance tolerance so dead-end
+            // interactions (e.g. LevelExit, CircuitSwitch, BrakeTile right in front of a wall)
+            // always resolve at the stopping cell centre before the wall impact fires.
+            float centerEndTolerance = (wallDistance >= 0f || bluntWins) ? 0.08f : 0.0005f;
+            if (TryFindNearestCellCenterAhead(startPos, moveDirection, maxTravelBeforeObstacle, centerEndTolerance, out Vector2 targetCenter, out float centerDist))
             {
                 // Avoid calling MoveBodyImmediate (teleporting rb.position) mid-slide unless halting/redirecting,
                 // so RigidbodyInterpolation2D.Interpolate glides smoothly across Continue tiles (switches/coins).
@@ -359,7 +363,12 @@ public class PlayerMovement : MonoBehaviour
                 CellResolver.SortByPriority(cellInteractionsBuffer);
                 CellOutcome outcome = CellResolver.ResolveSorted(cellInteractionsBuffer, this, moveDirection);
 
-                if (inputLocked) return;
+                if (inputLocked)
+                {
+                    if ((rb.position - targetCenter).sqrMagnitude > 0.0001f)
+                        MoveBodyImmediate(targetCenter);
+                    return;
+                }
 
                 switch (outcome.Type)
                 {
@@ -433,10 +442,12 @@ public class PlayerMovement : MonoBehaviour
                         continue;
                     }
 
-                    if (originalWallDistance <= 0.001f && DepenetrateFromWalls())
-                        return;
+                    if (originalWallDistance <= 0.001f)
+                        DepenetrateFromWalls();
 
-                    Vector2 crushRejectedStop = originalStartPos + moveDirection * maxTravelBeforeObstacle;
+                    Vector2 crushRejectedStop = originalWallDistance <= 0.001f
+                        ? rb.position
+                        : originalStartPos + moveDirection * maxTravelBeforeObstacle;
                     MoveBodyImmediate(crushRejectedStop);
                     LastSafePosition = new Vector3(crushRejectedStop.x, crushRejectedStop.y, transform.position.z);
                     LastImpactPoint = stopHit.point;
@@ -445,12 +456,15 @@ public class PlayerMovement : MonoBehaviour
                     return;
                 }
 
-                if (wallDistance <= 0.001f && DepenetrateFromWalls())
-                    return;
+                if (wallDistance <= 0.001f)
+                    DepenetrateFromWalls();
 
-                Vector2 stopPosition = startPos + moveDirection * maxTravelBeforeObstacle;
+                Vector2 stopPosition = wallDistance <= 0.001f
+                    ? rb.position
+                    : startPos + moveDirection * maxTravelBeforeObstacle;
                 MoveBodyImmediate(stopPosition);
-                TrackDistance(maxTravelBeforeObstacle);
+                if (wallDistance > 0.001f)
+                    TrackDistance(maxTravelBeforeObstacle);
                 LastSafePosition = new Vector3(stopPosition.x, stopPosition.y, transform.position.z);
                 LastImpactPoint = stopHit.point;
                 OnWallImpact?.Invoke(stopHit.normal);
@@ -570,6 +584,7 @@ public class PlayerMovement : MonoBehaviour
     {
         rb.position = pos;
         transform.position = new Vector3(pos.x, pos.y, transform.position.z);
+        Physics2D.SyncTransforms();
     }
 
     private bool TryTriggerRestingLauncher()
@@ -665,6 +680,7 @@ public class PlayerMovement : MonoBehaviour
         Vector2 startPos,
         Vector2 dir,
         float maxTravel,
+        float endTolerance,
         out Vector2 nearestCenter,
         out float nearestAlong)
     {
@@ -672,10 +688,11 @@ public class PlayerMovement : MonoBehaviour
         nearestAlong = float.MaxValue;
         if (maxTravel <= 0.0005f) return false;
 
-        Vector2 boxCenter = startPos + dir * (maxTravel * 0.5f);
+        float searchReach = maxTravel + endTolerance;
+        Vector2 boxCenter = startPos + dir * (searchReach * 0.5f);
         Vector2 boxSize = new Vector2(
-            Mathf.Abs(dir.x) * (maxTravel + cellSize * 0.5f) + (1f - Mathf.Abs(dir.x)) * (cellSize * 0.8f),
-            Mathf.Abs(dir.y) * (maxTravel + cellSize * 0.5f) + (1f - Mathf.Abs(dir.y)) * (cellSize * 0.8f));
+            Mathf.Abs(dir.x) * (searchReach + cellSize * 0.5f) + (1f - Mathf.Abs(dir.x)) * (cellSize * 0.8f),
+            Mathf.Abs(dir.y) * (searchReach + cellSize * 0.5f) + (1f - Mathf.Abs(dir.y)) * (cellSize * 0.8f));
 
         int count = Physics2D.OverlapBox(boxCenter, boxSize, 0f, ContactFilter2D.noFilter, interactionColliderBuffer);
         Vector2 perp = new Vector2(-dir.y, dir.x);
@@ -697,7 +714,7 @@ public class PlayerMovement : MonoBehaviour
             float lateral = Mathf.Abs(Vector2.Dot(delta, perp));
 
             if (lateral > interaction.InteractionCellSize * 0.45f) continue;
-            if (along <= 0.0005f || along > maxTravel + 0.0005f) continue;
+            if (along <= 0.0005f || along > searchReach) continue;
 
             if (along < nearestAlong)
             {
@@ -811,50 +828,28 @@ public class PlayerMovement : MonoBehaviour
     /// Returns the remaining distance the collider can travel in the given
     /// direction before touching a wall, or -1 when the path is clear for the
     /// full distance. <paramref name="stopHit"/> receives the blocking hit.
+    /// Always applies a small lateral inset perpendicular to <paramref name="direction"/>
+    /// (while keeping 100% collider extent along the travel axis) so a 1x1 collider
+    /// gliding through a 1-tile corridor never snags on side walls or gets blinded on
+    /// merged CompositeCollider2D seams.
     /// </summary>
     private float CastDistance(Vector2 direction, float distance, out RaycastHit2D stopHit, Vector2 castFromPos)
     {
         stopHit = default;
         float nearest = -1f;
         Vector2 bodyOffset = castFromPos - rb.position;
-        bool useShiftedShapeCast = bodyOffset.sqrMagnitude > 0.000001f;
 
-        if (!useShiftedShapeCast)
-        {
-            int count = bodyCollider.Cast(direction, wallFilter, castHits, distance);
-            bool skippedParallelHit = false;
-
-            for (int i = 0; i < count; i++)
-            {
-                RaycastHit2D hit = castHits[i];
-                if (hit.collider == null || hit.collider == bodyCollider) continue;
-                // Ignore parallel wall-grazing hits and T-junction corner skin bevels (normal > 60 deg off travel axis).
-                // Because Collider2D.Cast returns at most 1 hit per CompositeCollider2D, any skipped grazing hit
-                // triggers the laterally-inset forward cast below so real head-on walls ahead are never masked.
-                if (Vector2.Dot(hit.normal, direction) >= -0.5f)
-                {
-                    skippedParallelHit = true;
-                    continue;
-                }
-                if (nearest < 0f || hit.distance < nearest)
-                {
-                    nearest = hit.distance;
-                    stopHit = hit;
-                }
-            }
-
-            if (!skippedParallelHit)
-                return nearest;
-        }
-
-        // Perform a laterally-inset forward shape cast matching bodyCollider's type so head-on walls are never missed
-        // both when grazing CompositeCollider2D seams and when casting from an advanced mid-step sub-position.
         Bounds bounds = bodyCollider.bounds;
-        if (useShiftedShapeCast)
+        if (bodyOffset.sqrMagnitude > 0.000001f)
             bounds.center += (Vector3)bodyOffset;
 
-        int fallbackCount = CastShapedBounds(bounds, direction, distance, insetPerp: 0.04f, shrinkFactor: 1f, castHits);
-        for (int i = 0; i < fallbackCount; i++)
+        // Lateral inset clears Box2D contact skin (2 * defaultContactOffset) plus minor stop drift
+        // without ever shrinking below a solid grid cell's hit cross-section.
+        float perpAxisSize = Mathf.Abs(direction.x) > 0.5f ? bounds.size.y : bounds.size.x;
+        float lateralInset = Mathf.Min(0.12f, perpAxisSize * 0.2f);
+
+        int count = CastShapedBounds(bounds, direction, distance, insetPerp: lateralInset, shrinkFactor: 1f, castHits);
+        for (int i = 0; i < count; i++)
         {
             RaycastHit2D hit = castHits[i];
             if (hit.collider == null || hit.collider == bodyCollider) continue;
@@ -904,14 +899,27 @@ public class PlayerMovement : MonoBehaviour
     }
 
     /// <summary>
-    /// If the body is already overlapped with a wall collider, pushes it out
-    /// along the separation normal and returns true.
+    /// If the body is genuinely penetrated inside a wall collider (beyond Box2D's contact
+    /// offset skin), pushes it cleanly out by the geometric penetration depth without
+    /// oscillating across tight 1-tile-wide corridors.
     /// </summary>
     private bool DepenetrateFromWalls()
     {
         if (isPhasing || bodyCollider == null) return false;
 
-        int count = Physics2D.OverlapBox(bodyCollider.bounds.center, bodyCollider.bounds.size, 0f, wallFilter, overlapResults);
+        // Slightly inset overlap query avoids picking up flush-touching corridor walls.
+        Vector2 querySize = new Vector2(
+            Mathf.Max(0.05f, bodyCollider.bounds.size.x - 0.01f),
+            Mathf.Max(0.05f, bodyCollider.bounds.size.y - 0.01f));
+
+        int count = Physics2D.OverlapBox(bodyCollider.bounds.center, querySize, 0f, wallFilter, overlapResults);
+        if (count <= 0) return false;
+
+        // Unity Collider2D.Distance inflates both colliders by Physics2D.defaultContactOffset (2x total).
+        // Subtracting that skin prevents a 1x1 body in a 1-unit corridor from ping-ponging at 50 Hz.
+        float contactSkin = Physics2D.defaultContactOffset * 2f;
+        const float MinGeometricPenetration = 0.002f;
+
         bool moved = false;
         for (int i = 0; i < count; i++)
         {
@@ -921,7 +929,10 @@ public class PlayerMovement : MonoBehaviour
             ColliderDistance2D d = bodyCollider.Distance(other);
             if (!d.isOverlapped) continue;
 
-            rb.MovePosition(rb.position + d.normal * d.distance);
+            float geometricPenetration = -d.distance - contactSkin;
+            if (geometricPenetration <= MinGeometricPenetration) continue;
+
+            MoveBodyImmediate(rb.position - d.normal * geometricPenetration);
             moved = true;
         }
         return moved;

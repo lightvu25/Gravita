@@ -1,60 +1,69 @@
-using System;
 using UnityEngine;
 
 /// <summary>
-/// Trigger volume marking the exit of a maze level. When the player slides
-/// into it, the parent <see cref="LevelRoot"/> is notified and the
-/// ReachExit objective completes.
+/// Exit tile marking the goal of a maze level.
+/// Implements <see cref="ICellInteraction"/> so the sliding player glides at normal full
+/// speed into the exact cell center, halts cleanly in place, triggers goal feedback/haptics,
+/// and notifies the parent <see cref="LevelRoot"/> to start the Goal cutscene immediately.
 /// </summary>
-[RequireComponent(typeof(Collider2D))]
-public class LevelExit : MonoBehaviour, IPlayerInteractable
+public class LevelExit : MazeTile, ICellInteraction
 {
     [Tooltip("Optional id if a layout ever needs multiple exits.")]
     [SerializeField] private string exitId;
 
     public string ExitId => exitId;
-
-    /// <summary>Fired when the player reaches this exit (<see cref="IPlayerInteractable"/>).</summary>
-    public event Action<InteractionContext> OnPlayerInteracted;
+    public int Priority => CellInteractionPriority.Goal;
 
     private LevelRoot levelRoot;
-    private Renderer cachedRenderer;
-    private Collider2D cachedCollider;
     private bool triggered;
 
-    private void Awake()
+    protected override void Awake()
     {
+        base.Awake();
         levelRoot = GetComponentInParent<LevelRoot>();
-        cachedRenderer = GetComponentInChildren<Renderer>();
-        cachedCollider = GetComponent<Collider2D>();
-
-        if (cachedCollider != null && !cachedCollider.isTrigger)
-        {
-            Debug.LogWarning($"[LevelExit] '{name}': Collider2D must be a trigger. Setting isTrigger = true.", this);
-            cachedCollider.isTrigger = true;
-        }
     }
 
-    public Vector3 ResolveVisualWorldCenter()
-    {
-        if (cachedRenderer == null)
-            cachedRenderer = GetComponentInChildren<Renderer>();
-        if (cachedCollider == null)
-            cachedCollider = GetComponent<Collider2D>();
+    public bool BlocksEntryFrom(Vector2 incomingDirection) => false;
 
-        return GameplayVisualUtility.ResolveVisualWorldCenter(transform, cachedRenderer, cachedCollider);
+    public CellOutcome ResolveAtCenter(PlayerMovement player, Vector2 incomingDirection)
+    {
+        if (triggered || player == null)
+            return CellOutcome.Stop(requireFreshInput: false);
+
+        player.HaltAt(InteractionCellCenter, requireFreshInput: false);
+        TriggerExit(player, incomingDirection);
+        return CellOutcome.Stop(requireFreshInput: false);
     }
 
-    private void OnTriggerEnter2D(Collider2D other)
+    protected override void OnTriggerEnter2D(Collider2D other)
     {
-        if (triggered) return;
+        if (triggered || other == null)
+            return;
+
         PlayerMovement player = other.GetComponentInParent<PlayerMovement>();
-        if (player == null) return;
+        if (player == null || player.IsPhasing || player.IsMoving)
+            return;
+
+        // Stationary fallback (e.g. spawn/teleport directly onto Goal) — ignore adjacent-cell edge grazing.
+        float maxRadius = InteractionCellSize * 0.45f;
+        if ((InteractionCellCenter - (Vector2)player.transform.position).sqrMagnitude > maxRadius * maxRadius)
+            return;
+
+        player.HaltAt(InteractionCellCenter, requireFreshInput: false);
+        TriggerExit(player, Vector2.zero);
+    }
+
+    private void TriggerExit(PlayerMovement player, Vector2 direction)
+    {
+        if (triggered)
+            return;
 
         triggered = true;
-        InteractionContext context = new InteractionContext(InteractionKind.Exit, ResolveVisualWorldCenter(), player.CurrentDirection);
-        OnPlayerInteracted?.Invoke(context);
-        PlayerInteractableEvents.Raise(this, context);
+        RaisePlayerInteracted(InteractionKind.Exit, direction);
+
+        if (levelRoot == null)
+            levelRoot = GetComponentInParent<LevelRoot>();
+
         levelRoot?.NotifyExitReached(this);
     }
 
@@ -62,5 +71,10 @@ public class LevelExit : MonoBehaviour, IPlayerInteractable
     public void ResetExit()
     {
         triggered = false;
+    }
+
+    public override void ResetTile()
+    {
+        ResetExit();
     }
 }

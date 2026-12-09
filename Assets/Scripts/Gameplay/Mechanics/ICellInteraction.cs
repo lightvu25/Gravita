@@ -9,6 +9,7 @@ using UnityEngine;
 public static class CellInteractionPriority
 {
     public const int Switch       = 100;
+    public const int Goal         = 150;
     public const int GravityBlock = 200;
     public const int Launcher     = 300;
     public const int VectorPad    = 400;

@@ -190,8 +190,6 @@ public class FailingTile : MazeTile, ICellInteraction, ILevelClockListener, ISwi
         latestClockTime = 0f;
 
         GameplayVisualUtility.RestoreFromPool(gameObject, entryTriggerCollider, allRenderers);
-        if (entryTriggerCollider != null)
-            entryTriggerCollider.isTrigger = true;
 
         ApplyState(FailingTileState.Intact, force: true);
     }

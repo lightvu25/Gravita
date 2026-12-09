@@ -34,11 +34,11 @@ RectTransform:
   - {fileID: 9150198749064475285}
   m_Father: {fileID: 5937118744831259709}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 6}
+  m_AnchorMin: {x: 0.5, y: 1}
+  m_AnchorMax: {x: 0.5, y: 1}
+  m_AnchoredPosition: {x: 0, y: -90}
   m_SizeDelta: {x: 600, y: 42}
-  m_Pivot: {x: 0.5, y: 0.5}
+  m_Pivot: {x: 0.5, y: 1}
 --- !u!114 &7554364216970569397
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -124,13 +124,12 @@ RectTransform:
   - {fileID: 6093924798458818329}
   - {fileID: 3742933297961315321}
   - {fileID: 7069470767811108817}
-  - {fileID: 6565122710843908757}
   m_Father: {fileID: 5937118744831259709}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0}
   m_AnchorMax: {x: 0.5, y: 0}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 800, y: 76}
+  m_AnchoredPosition: {x: 0, y: 10}
+  m_SizeDelta: {x: 700, y: 60}
   m_Pivot: {x: 0.5, y: 0}
 --- !u!222 &2403008344588915220
 CanvasRenderer:
@@ -783,7 +782,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 100, y: -30}
+  m_AnchoredPosition: {x: 50, y: -30}
   m_SizeDelta: {x: 100, y: 100}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &914091434052448287
@@ -986,18 +985,18 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6321537637939077192}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 8893304326721861328}
+  m_Father: {fileID: 5937118744831259709}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0}
-  m_AnchorMax: {x: 1, y: 0}
-  m_AnchoredPosition: {x: 0, y: 120}
+  m_AnchorMin: {x: 1, y: 1}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: -80, y: -50}
   m_SizeDelta: {x: 71.875, y: 46.875}
-  m_Pivot: {x: 1, y: 0}
+  m_Pivot: {x: 1, y: 1}
 --- !u!222 &7921065155253335967
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -1209,11 +1208,12 @@ RectTransform:
   - {fileID: 527611819050090310}
   - {fileID: 2608184276115956008}
   - {fileID: 8893304326721861328}
+  - {fileID: 6565122710843908757}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 460}
+  m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 1080, y: 230}
   m_Pivot: {x: 0.5, y: 1}
 --- !u!222 &1917154660617983434
@@ -1280,7 +1280,7 @@ MonoBehaviour:
   claimedTickImage: {fileID: 4520745335658550118}
   rowCanvasGroup: {fileID: 6456841382187658113}
   claimHideDuration: 0.22
-  claimedHeightReduction: 76
+  claimedHeightReduction: 50
   claimedRowWidthOffset: 0
   claimedSliderWidthOffset: 0
   hideRowCompletelyAfterPushToBottom: 0

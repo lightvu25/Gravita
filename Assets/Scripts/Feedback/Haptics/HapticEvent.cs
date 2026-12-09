@@ -45,5 +45,8 @@ public enum HapticEvent
 
     /// <summary>Light selection crackle when arming a BrittleFloor or FailingTile.</summary>
     FloorCrack = 13,
+
+    /// <summary>Subtle confirmation pulse when entering the level Goal / Exit.</summary>
+    GoalReached = 14,
 }
 

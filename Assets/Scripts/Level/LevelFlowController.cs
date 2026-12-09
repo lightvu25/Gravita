@@ -461,12 +461,13 @@ public class LevelFlowController : MonoBehaviour
         HookupLevelRoot(currentRoot);
     }
 
-    public void CompleteRunnerMode(Vector3 goalWorldPos)
+    public void CompleteRunnerMode()
     {
         if (currentState != LevelState.Playing)
             return;
 
         FreezePlayer();
+        GameHaptics.Play(HapticEvent.GoalReached);
         ProgressionManager.Instance?.UnlockLoadoutAfterRun();
         UnhookCurrentRoot();
         activeRunnerService = null;
@@ -478,7 +479,7 @@ public class LevelFlowController : MonoBehaviour
         LevelEvents.RaiseLevelCompleted(this);
 
         if (cutsceneManager != null)
-            cutsceneManager.PlayGoal(goalWorldPos, OpenResultPanel);
+            cutsceneManager.PlayGoal(OpenResultPanel);
         else
         {
             ResolvePlayerVisual()?.PlayEndAnimation();
@@ -1102,10 +1103,10 @@ public class LevelFlowController : MonoBehaviour
         OnLevelCompleted?.Invoke();
         LevelEvents.RaiseLevelCompleted(this);
 
-        // Goal sequence — player slides into the exit, then the result UI
-        // opens under the screen cover. Rewards above already granted once.
+        // Goal sequence — player stays in place inside the exit while the goal
+        // cutscene plays normally, then the result UI opens under the screen cover.
         if (cutsceneManager != null)
-            cutsceneManager.PlayGoal(ResolveGoalPosition(), OpenResultPanel);
+            cutsceneManager.PlayGoal(OpenResultPanel);
         else
         {
             ResolvePlayerVisual()?.PlayEndAnimation();
@@ -1126,20 +1127,6 @@ public class LevelFlowController : MonoBehaviour
     private void OpenResultPanel()
     {
         UIManager.Instance?.OpenPanel(UIPanelType.Result);
-    }
-
-    /// <summary>World position of the level exit for the Goal sequence slide-in.</summary>
-    private Vector3 ResolveGoalPosition()
-    {
-        if (currentRoot != null && currentRoot.Exits != null && currentRoot.Exits.Length > 0
-            && currentRoot.Exits[0] != null)
-        {
-            return currentRoot.Exits[0].transform.position;
-        }
-
-        return PlayerMovement.Instance != null
-            ? PlayerMovement.Instance.transform.position
-            : Vector3.zero;
     }
 
     private void HaltActiveHazardsOnDeath()

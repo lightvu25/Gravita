@@ -337,6 +337,39 @@ public class GameplayPerformanceOptimizationTests
         Assert.IsFalse(source.Contains("doubleTapThreshold", StringComparison.Ordinal));
     }
 
+    [Test]
+    public void CutsceneManager_GoalRoutine_DoesNotSlowLerp_AndGameplayScriptsDoNotAutoMutateIsTrigger()
+    {
+        MethodInfo playGoal = typeof(CutsceneManager).GetMethod("PlayGoal", BindingFlags.Instance | BindingFlags.Public);
+        Assert.IsNotNull(playGoal, "CutsceneManager must expose PlayGoal(Action).");
+        Assert.AreEqual(1, playGoal.GetParameters().Length, "PlayGoal must not require a slow slide-in goalPosition parameter.");
+
+        string cutsceneSource = File.ReadAllText("Assets/Scripts/Core/CutsceneManager.cs");
+        Assert.IsFalse(cutsceneSource.Contains("Vector2.Lerp", StringComparison.Ordinal), "GoalRoutine must not slowly lerp the player into the Goal.");
+        Assert.IsFalse(cutsceneSource.Contains("playerBody", StringComparison.Ordinal), "Unused playerBody reference must be removed from CutsceneManager.");
+
+        // Verify gameplay scripts respect prefab/inspector Collider2D.isTrigger without silently mutating it at runtime.
+        void AssertPreservesTriggerState<T>(bool initialIsTrigger) where T : Component
+        {
+            var go = Track(new GameObject($"NoAutoTrigger_{typeof(T).Name}"));
+            var col = go.AddComponent<BoxCollider2D>();
+            col.isTrigger = initialIsTrigger;
+            T comp = go.AddComponent<T>();
+            MethodInfo awake = typeof(T).GetMethod("Awake", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            awake?.Invoke(comp, null);
+            Assert.AreEqual(initialIsTrigger, col.isTrigger, $"{typeof(T).Name} must not auto-mutate Collider2D.isTrigger in Awake.");
+        }
+
+        AssertPreservesTriggerState<Collectible>(initialIsTrigger: false);
+        AssertPreservesTriggerState<Hazard>(initialIsTrigger: false);
+        AssertPreservesTriggerState<LevelExit>(initialIsTrigger: false);
+        AssertPreservesTriggerState<BrittleFloor>(initialIsTrigger: false);
+        AssertPreservesTriggerState<FailingTile>(initialIsTrigger: false);
+        AssertPreservesTriggerState<RunnerPortalNode>(initialIsTrigger: false);
+        AssertPreservesTriggerState<CrackedBlock>(initialIsTrigger: true);
+        AssertPreservesTriggerState<EnergyGate>(initialIsTrigger: true);
+    }
+
     // ─────────────────────────────────────────────────────────────
     //  Helpers
     // ─────────────────────────────────────────────────────────────

@@ -18,6 +18,8 @@ public class PowerupUpgradeCardWidget : MonoBehaviour, IBeginDragHandler, IDragH
     [SerializeField] private Button upgradeButton;
     [SerializeField] private TMP_Text costText;
     [SerializeField] private GameObject maxLevelRoot;         // optional "MAX" object
+    [SerializeField] private TMP_Text maxPowerText;           // e.g. "6" at max level
+    [SerializeField] private TMP_Text maxPowerTypeText;       // e.g. "cells" / "sec"
 
     private Action onUpgrade;
     private ScrollRect parentScrollRect;
@@ -128,6 +130,12 @@ public class PowerupUpgradeCardWidget : MonoBehaviour, IBeginDragHandler, IDragH
 
         if (maxLevelRoot != null)
             maxLevelRoot.SetActive(isMax);
+
+        if (maxPowerText != null)
+            maxPowerText.text = data != null ? data.FormatStat(data.MaxLevel, legacy) : "-";
+
+        if (maxPowerTypeText != null)
+            maxPowerTypeText.text = unit;
 
         if (costText != null)
         {

@@ -31,7 +31,7 @@ public class RunnerPortalNode : MonoBehaviour
 
     private void Awake()
     {
-        EnsureTriggerCollider();
+        CacheCollider();
     }
 
     public void Configure(RunnerPortalRole portalRole, CardinalDirection direction)
@@ -39,13 +39,13 @@ public class RunnerPortalNode : MonoBehaviour
         role = portalRole;
         portalDirection = direction;
         consumed = false;
-        EnsureTriggerCollider();
+        CacheCollider();
     }
 
     public void ResetPortal()
     {
         consumed = false;
-        EnsureTriggerCollider();
+        CacheCollider();
         if (portalCollider != null)
             portalCollider.enabled = true;
     }
@@ -76,12 +76,9 @@ public class RunnerPortalNode : MonoBehaviour
         NotifyPlayerEntered(player);
     }
 
-    private void EnsureTriggerCollider()
+    private void CacheCollider()
     {
         if (portalCollider == null)
             portalCollider = GetComponent<Collider2D>();
-
-        if (portalCollider != null)
-            portalCollider.isTrigger = true;
     }
 }

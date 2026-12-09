@@ -259,6 +259,41 @@ public class SystemFixesVerificationTests : EconomyTestHarnessBase
         Assert.IsFalse(nestedScroll.enabled, "Empty nested ScrollRect on PowerupUpgradeCardWidget must be disabled.");
         Assert.IsFalse(nestedScrollGo.activeSelf, "Empty nested ScrollRect GameObject must be deactivated.");
 
+        // 2b. PowerupUpgradeCardWidget: Max Group displays max-level stat and unit when maxed
+        GameObject nextGroupGo = CreateTestGameObject("NextGroup");
+        nextGroupGo.AddComponent<RectTransform>().SetParent(cardGo.transform, false);
+        GameObject maxGroupGo = CreateTestGameObject("MaxGroup");
+        maxGroupGo.AddComponent<RectTransform>().SetParent(cardGo.transform, false);
+
+        GameObject maxPowerGo = CreateTestGameObject("MaxPowerText");
+        maxPowerGo.AddComponent<RectTransform>().SetParent(maxGroupGo.transform, false);
+        TextMeshProUGUI maxPowerTmp = maxPowerGo.AddComponent<TextMeshProUGUI>();
+
+        GameObject maxPowerTypeGo = CreateTestGameObject("MaxPowerTypeText");
+        maxPowerTypeGo.AddComponent<RectTransform>().SetParent(maxGroupGo.transform, false);
+        TextMeshProUGUI maxPowerTypeTmp = maxPowerTypeGo.AddComponent<TextMeshProUGUI>();
+
+        SetPrivateField(card, "nextGroupRoot", nextGroupGo);
+        SetPrivateField(card, "maxLevelRoot", maxGroupGo);
+        SetPrivateField(card, "maxPowerText", maxPowerTmp);
+        SetPrivateField(card, "maxPowerTypeText", maxPowerTypeTmp);
+
+        PowerUpData breakerData = AssetDatabase.LoadAssetAtPath<PowerUpData>("Assets/Data/PowerUps/Breaker.asset");
+        if (breakerData == null)
+            breakerData = TrackAsset(ScriptableObject.CreateInstance<PowerUpData>());
+
+        card.Setup(breakerData, null, breakerData.DisplayName, breakerData.MaxLevel, 999, null);
+        Assert.IsTrue(maxGroupGo.activeSelf, "Max Group root must activate when PowerUp is at MaxLevel.");
+        Assert.IsFalse(nextGroupGo.activeSelf, "Next Group root must hide when PowerUp is at MaxLevel.");
+        Assert.AreEqual(
+            breakerData.FormatStat(breakerData.MaxLevel, breakerData.MaxWallCells),
+            maxPowerTmp.text,
+            "MaxPowerText must show formatted stat at MaxLevel.");
+        Assert.AreEqual(
+            breakerData.StatUnitLabel,
+            maxPowerTypeTmp.text,
+            "MaxPowerTypeText must show PowerUpData.StatUnitLabel.");
+
         // 3. PowerupPanelUI: rowContainer and upgradeContainer ScrollRects forced horizontal-only
         GameObject panelGo = CreateTestGameObject("PowerupPanel");
         panelGo.AddComponent<RectTransform>();

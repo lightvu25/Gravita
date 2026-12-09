@@ -2086,7 +2086,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 445375116}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: LineTrail
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -4700,7 +4700,7 @@ GameObject:
   - component: {fileID: 912154559}
   - component: {fileID: 912154560}
   - component: {fileID: 912154561}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: PlayerAnimation
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -4748,7 +4748,7 @@ SpriteRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 9dfc825aed78fcd4ba02077103263b40, type: 2}
+  - {fileID: 2100000, guid: 33d97a20a29a87543924a02d178ebbe9, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -4767,9 +4767,9 @@ SpriteRenderer:
   m_AutoUVMaxAngle: 89
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 0
+  m_SortingLayerID: -1484904941
+  m_SortingLayer: 1
+  m_SortingOrder: 1
   m_MaskInteraction: 0
   m_Sprite: {fileID: -3807311691074473989, guid: c599ef46b87b842469cd05355f9266b0, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
@@ -6363,7 +6363,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CinemachineCameraShake2D
   defaultShakeForce: 0.2
   cameraOffset: {fileID: 1780404333}
-  maxKickDistance: 0.5
+  maxKickDistance: 0.8
 --- !u!114 &1274621886
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7521,7 +7521,7 @@ GameObject:
   - component: {fileID: 1486160055}
   - component: {fileID: 1486160057}
   - component: {fileID: 1486160056}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: PointLight
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -8862,7 +8862,7 @@ MonoBehaviour:
       Offset: {x: 0, y: 0}
   CenterOnActivate: 1
   TargetOffset: {x: 0, y: 0, z: 0}
-  Damping: {x: 1, y: 1, z: 1}
+  Damping: {x: 0.15, y: 0.15, z: 0.15}
   Lookahead:
     Enabled: 0
     Time: 0
@@ -9572,7 +9572,7 @@ GameObject:
   - component: {fileID: 1862284283}
   - component: {fileID: 1862284282}
   - component: {fileID: 1862284284}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: Player
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -9771,9 +9771,9 @@ LineRenderer:
   m_AutoUVMaxAngle: 89
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: -1
+  m_SortingLayerID: -1484904941
+  m_SortingLayer: 1
+  m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Positions:
   - {x: 0, y: 0, z: 0}

@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 875122119284525189}
   - component: {fileID: 4334798803899110256}
   - component: {fileID: 8465080837543572490}
+  - component: {fileID: 2605879679647489293}
   m_Layer: 0
   m_Name: Coin
   m_TagString: Untagged
@@ -32,8 +33,7 @@ Transform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 4722379081646879615}
+  m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!50 &3943797636791306657
@@ -93,16 +93,16 @@ BoxCollider2D:
   m_CallbackLayers:
     serializedVersion: 2
     m_Bits: 4294967295
-  m_IsTrigger: 0
+  m_IsTrigger: 1
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
   m_Offset: {x: 0, y: 0}
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
-    pivot: {x: 0.5, y: -0.6428572}
-    oldSize: {x: 0.4375, y: 0.4375}
-    newSize: {x: 5.76, y: 3.24}
+    pivot: {x: 0.5, y: 0.5}
+    oldSize: {x: 1, y: 1}
+    newSize: {x: 1, y: 1}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
     adaptiveTiling: 0
@@ -127,9 +127,6 @@ MonoBehaviour:
   visualRenderer: {fileID: 0}
   collectSfx: {fileID: 8300000, guid: 3e5c859980c9a8e49a7fb36e70728b20, type: 3}
   collectSfxVolume: 1
-  collectParticlePrefab: {fileID: 8563723726064187730, guid: eb3773303a12ff94b99a08e13222f0b7, type: 3}
-  collectAnimationPrefab: {fileID: 7293648791584052218, guid: 0b469c3933d29524b8f9e5b38bca4f15, type: 3}
-  collectAnimationStateName: 
 --- !u!114 &8465080837543572490
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -151,46 +148,14 @@ MonoBehaviour:
   defaultAnimationStateName: 
   defaultCameraShake: 0
   rules: []
---- !u!1 &6747548715791072609
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 4722379081646879615}
-  - component: {fileID: 8302945149248528911}
-  m_Layer: 0
-  m_Name: Sprite
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &4722379081646879615
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6747548715791072609}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -0.5, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 2784345719520552133}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!212 &8302945149248528911
+--- !u!212 &2605879679647489293
 SpriteRenderer:
   serializedVersion: 2
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6747548715791072609}
+  m_GameObject: {fileID: 1417832908994950428}
   m_Enabled: 1
   m_CastShadows: 0
   m_ReceiveShadows: 0
@@ -209,7 +174,7 @@ SpriteRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 95fc7004bad26e34e893c1839c4218ee, type: 2}
+  - {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -232,12 +197,12 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: -403434793863409116, guid: adc7429634b5ecd4b95d9d5a08bbf9b3, type: 3}
+  m_Sprite: {fileID: 7675826601332790545, guid: 3bc19ae41cb3557479e8941beaafef7c, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
-  m_Size: {x: 5.76, y: 3.24}
+  m_Size: {x: 1, y: 1}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1

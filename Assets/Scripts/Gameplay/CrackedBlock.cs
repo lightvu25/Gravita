@@ -37,16 +37,6 @@ public class CrackedBlock : MonoBehaviour, ICrushable, IPlayerInteractable
     private void Awake()
     {
         EnsureCaches();
-
-        if (cachedCollider != null && cachedCollider.isTrigger)
-            Debug.LogWarning($"[CrackedBlock] '{name}': Collider2D must be solid (isTrigger = false).", this);
-
-        int wallLayer = LayerMask.NameToLayer("Wall");
-        if (wallLayer >= 0 && gameObject.layer == 0)
-        {
-            Debug.LogWarning($"[CrackedBlock] '{name}': GameObject was on Default layer; moving to 'Wall' layer ({wallLayer}) so PlayerMovement detects it.", this);
-            gameObject.layer = wallLayer;
-        }
     }
 
     private void EnsureCaches()

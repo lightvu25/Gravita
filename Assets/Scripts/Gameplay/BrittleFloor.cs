@@ -40,12 +40,6 @@ public class BrittleFloor : MazeTile, ICellInteraction
         if (entryTriggerCollider == null)
             entryTriggerCollider = GetComponent<Collider2D>();
 
-        if (entryTriggerCollider != null)
-        {
-            entryTriggerCollider.isTrigger = true;
-            entryTriggerCollider.enabled = true;
-        }
-
         if (cachedSpriteRenderer == null)
             cachedSpriteRenderer = GetComponentInChildren<SpriteRenderer>(true);
 
@@ -98,8 +92,6 @@ public class BrittleFloor : MazeTile, ICellInteraction
         IsShattered = false;
 
         GameplayVisualUtility.RestoreFromPool(gameObject, entryTriggerCollider, allRenderers);
-        if (entryTriggerCollider != null)
-            entryTriggerCollider.isTrigger = true;
 
         GameplayVisualUtility.ApplySprite(cachedSpriteRenderer, defaultSprite, null);
     }

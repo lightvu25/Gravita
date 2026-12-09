@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 7433916914753954782}
   - component: {fileID: 4936852842607984091}
   - component: {fileID: 1969864960941683305}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Particle Burning
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -4859,9 +4859,9 @@ ParticleSystemRenderer:
   m_AutoUVMaxAngle: 89
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 50
+  m_SortingLayerID: 523088087
+  m_SortingLayer: 2
+  m_SortingOrder: 1
   m_MaskInteraction: 0
   m_RenderMode: 0
   m_MeshDistribution: 0

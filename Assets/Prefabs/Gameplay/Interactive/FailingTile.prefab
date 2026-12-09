@@ -123,9 +123,6 @@ MonoBehaviour:
   isEnemy: 0
   breakableByBreaker: 0
   supportsFreeze: 0
-  spriteRenderer: {fileID: 0}
-  intactSprite: {fileID: 0}
-  breakParticlePrefab: {fileID: 0}
 --- !u!1 &2681362149212475665
 GameObject:
   m_ObjectHideFlags: 0
@@ -279,7 +276,7 @@ BoxCollider2D:
   m_CallbackLayers:
     serializedVersion: 2
     m_Bits: 4294967295
-  m_IsTrigger: 0
+  m_IsTrigger: 1
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
@@ -315,7 +312,6 @@ MonoBehaviour:
   intactSprite: {fileID: 8508771087518894038, guid: 8ce60ef711736db4b83b33b004015308, type: 3}
   warningSprite: {fileID: -1123369148, guid: 8ce60ef711736db4b83b33b004015308, type: 3}
   collapsingSprite: {fileID: -1123369148, guid: 8ce60ef711736db4b83b33b004015308, type: 3}
-  breakParticlePrefab: {fileID: 8563723726064187730, guid: eb3773303a12ff94b99a08e13222f0b7, type: 3}
   intactTint: {r: 0.55, g: 0.72, b: 0.85, a: 0.9}
   warningTint: {r: 1, g: 0.72, b: 0.18, a: 1}
   collapsingTint: {r: 1, g: 0.38, b: 0.15, a: 0.95}

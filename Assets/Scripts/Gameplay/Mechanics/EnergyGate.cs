@@ -68,15 +68,6 @@ public class EnergyGate : MonoBehaviour, ISwitchable, ILevelClockListener, IPlay
         if (spriteRenderer != null)
             defaultBaseSprite = spriteRenderer.sprite;
 
-        int wallLayer = LayerMask.NameToLayer("Wall");
-        if (wallLayer >= 0 && solidBarrierCollider != null && solidBarrierCollider.gameObject.layer != wallLayer)
-        {
-            solidBarrierCollider.gameObject.layer = wallLayer;
-        }
-
-        if (solidBarrierCollider != null)
-            solidBarrierCollider.isTrigger = false;
-
         ResetSwitchState();
     }
 

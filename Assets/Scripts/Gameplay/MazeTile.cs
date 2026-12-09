@@ -58,12 +58,6 @@ public abstract class MazeTile : MonoBehaviour, IPlayerInteractable
     {
         cachedCollider = GetComponent<Collider2D>();
         cachedRenderer = GetComponentInChildren<Renderer>();
-
-        if (cachedCollider != null && !cachedCollider.isTrigger)
-        {
-            Debug.LogWarning($"[MazeTile] '{name}': Collider2D must be a trigger. Setting isTrigger = true.", this);
-            cachedCollider.isTrigger = true;
-        }
     }
 
     public Vector3 ResolveVisualWorldCenter()
@@ -84,7 +78,7 @@ public abstract class MazeTile : MonoBehaviour, IPlayerInteractable
         PlayerInteractableEvents.Raise(this, context);
     }
 
-    private void OnTriggerEnter2D(Collider2D other)
+    protected virtual void OnTriggerEnter2D(Collider2D other)
     {
         PlayerMovement player = other.GetComponentInParent<PlayerMovement>();
         if (player == null || player.IsPhasing) return;

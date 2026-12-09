@@ -69,7 +69,6 @@ public class CutsceneManager : MonoBehaviour
     private readonly HashSet<PlayableDirector> subscribedDirectors = new HashSet<PlayableDirector>();
     private readonly HashSet<PlayableDirector> activeDirectors = new HashSet<PlayableDirector>();
     private readonly List<CanvasSortingState> deathCanvasSortingStates = new List<CanvasSortingState>();
-    private readonly List<RendererSortingState> playerRendererSortingStates = new List<RendererSortingState>();
     private bool deathRenderOrderApplied;
     private bool deathSequenceControlsRenderOrder;
 
@@ -77,20 +76,12 @@ public class CutsceneManager : MonoBehaviour
     private bool inputLocked;
 
     private PlayerMovement player;
-    private Rigidbody2D playerBody;
     private PlayerVisual playerVisual;
 
     private struct CanvasSortingState
     {
         public Canvas canvas;
         public bool overrideSorting;
-        public int sortingLayerID;
-        public int sortingOrder;
-    }
-
-    private struct RendererSortingState
-    {
-        public Renderer renderer;
         public int sortingLayerID;
         public int sortingOrder;
     }
@@ -178,14 +169,14 @@ public class CutsceneManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Goal: locks input, slides the player into the exit, plays the goal
-    /// director (or player Exit animation / timed fallback), then covers the
-    /// screen, fires onComplete (the caller opens the result UI underneath),
-    /// and reveals.
+    /// Goal: keeps the player still in the exit cell, immediately plays the goal
+    /// director (or player Exit animation / timed fallback) at normal speed, then
+    /// covers the screen, fires onComplete (the caller opens the result UI
+    /// underneath), and reveals.
     /// </summary>
-    public void PlayGoal(Vector3 goalPosition, Action onComplete = null)
+    public void PlayGoal(Action onComplete = null)
     {
-        if (!TryStartSequence(GoalRoutine(goalPosition, onComplete)))
+        if (!TryStartSequence(GoalRoutine(onComplete)))
             onComplete?.Invoke();
     }
 
@@ -232,12 +223,9 @@ public class CutsceneManager : MonoBehaviour
 
         if (openingDirector != null)
         {
-            openingDirector.gameObject.SetActive(true);
-            openingDirector.Play();
-            transition.FadeIn(openingRevealDuration);
-            yield return StartCoroutine(WaitForDirector(openingDirector));
-            openingDirector.gameObject.SetActive(false);
-            HandleDirectorStopped(openingDirector);
+            yield return StartCoroutine(PlayDirectorRoutine(
+                openingDirector,
+                () => transition.FadeIn(openingRevealDuration)));
         }
         else
         {
@@ -264,17 +252,7 @@ public class CutsceneManager : MonoBehaviour
         {
             deathSequenceControlsRenderOrder = true;
             ApplyDeathRenderOrder();
-            deathDirector.gameObject.SetActive(true);
-            deathDirector.Stop();
-            deathDirector.time = 0d;
-            deathDirector.Evaluate();
-            deathDirector.Play();
-            yield return StartCoroutine(WaitForDirector(deathDirector));
-
-            deathDirector.Stop();
-            deathDirector.time = 0d;
-            deathDirector.gameObject.SetActive(false);
-            HandleDirectorStopped(deathDirector);
+            yield return StartCoroutine(PlayDirectorRoutine(deathDirector));
         }
         else
         {
@@ -300,39 +278,16 @@ public class CutsceneManager : MonoBehaviour
         FinishSequence(unfreezePlayer: false);
     }
 
-    private IEnumerator GoalRoutine(Vector3 goalPosition, Action onComplete)
+    private IEnumerator GoalRoutine(Action onComplete)
     {
         LockPlayer();
         ResolvePlayer();
-
-        // Slide the player into the exit. This coroutine is the sole transform
-        // owner during the sequence (PlayerMovement is frozen by inputLocked).
-        if (playerBody != null)
-        {
-            float duration = 0.5f;
-            float time = 0f;
-            Vector2 startPos = playerBody.position;
-
-            while (time < duration)
-            {
-                time += Time.unscaledDeltaTime;
-                float t = Mathf.Clamp01(time / duration);
-                playerBody.position = Vector2.Lerp(startPos, goalPosition, t);
-                yield return null;
-            }
-
-            playerBody.position = goalPosition;
-        }
 
         TryFireTrigger(exitTrigger, "goal");
 
         if (goalDirector != null)
         {
-            goalDirector.gameObject.SetActive(true);
-            goalDirector.Play();
-            yield return StartCoroutine(WaitForDirector(goalDirector));
-            goalDirector.gameObject.SetActive(false);
-            HandleDirectorStopped(goalDirector);
+            yield return StartCoroutine(PlayDirectorRoutine(goalDirector));
         }
         else
         {
@@ -349,6 +304,23 @@ public class CutsceneManager : MonoBehaviour
         transition.FadeIn(endFadeDuration);
         yield return new WaitForSecondsRealtime(endFadeDuration);
         FinishSequence(unfreezePlayer: false);
+    }
+
+    private IEnumerator PlayDirectorRoutine(PlayableDirector director, Action onStarted = null)
+    {
+        director.gameObject.SetActive(true);
+        director.Stop();
+        director.time = 0d;
+        director.Evaluate();
+        director.Play();
+        onStarted?.Invoke();
+
+        yield return StartCoroutine(WaitForDirector(director));
+
+        director.Stop();
+        director.time = 0d;
+        director.gameObject.SetActive(false);
+        HandleDirectorStopped(director);
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -426,9 +398,6 @@ public class CutsceneManager : MonoBehaviour
             player = PlayerMovement.Instance != null
                 ? PlayerMovement.Instance
                 : FindAnyObjectByType<PlayerMovement>();
-
-        if (player != null && playerBody == null)
-            playerBody = player.GetComponent<Rigidbody2D>();
 
         if (player != null && playerAnimator == null)
             playerAnimator = player.GetComponentInChildren<Animator>();
@@ -544,17 +513,7 @@ public class CutsceneManager : MonoBehaviour
             state.canvas.sortingOrder = state.sortingOrder;
         }
 
-        for (int i = 0; i < playerRendererSortingStates.Count; i++)
-        {
-            RendererSortingState state = playerRendererSortingStates[i];
-            if (state.renderer == null) continue;
-
-            state.renderer.sortingLayerID = state.sortingLayerID;
-            state.renderer.sortingOrder = state.sortingOrder;
-        }
-
         deathCanvasSortingStates.Clear();
-        playerRendererSortingStates.Clear();
         deathRenderOrderApplied = false;
     }
 

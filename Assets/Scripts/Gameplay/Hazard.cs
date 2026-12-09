@@ -102,13 +102,6 @@ public class Hazard : MonoBehaviour, IFreezable, IPlayerInteractable
 
         hazardAnimator = GetComponentInChildren<Animator>();
         hazardBody = GetComponent<Rigidbody2D>();
-
-        Collider2D col = GetComponent<Collider2D>();
-        if (col != null && !col.isTrigger)
-        {
-            Debug.LogWarning($"[Hazard] '{name}': Collider2D must be a trigger. Setting isTrigger = true.", this);
-            col.isTrigger = true;
-        }
     }
 
     private void OnEnable()

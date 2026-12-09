@@ -93,7 +93,7 @@ BoxCollider2D:
   m_CallbackLayers:
     serializedVersion: 2
     m_Bits: 4294967295
-  m_IsTrigger: 0
+  m_IsTrigger: 1
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
@@ -123,12 +123,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BrittleFloor
   cellSize: 1
   shatterTier: 2
-  spriteRenderer: {fileID: 776608118771307082}
-  intactSprite: {fileID: 3637221076259200857, guid: 09e42fdd2ea31fd41a21e687d945ebfd, type: 3}
   crackedSprite: {fileID: 4110267015972131707, guid: 987d1cf5f70a46146b1cc2027d80f522, type: 3}
-  breakParticlePrefab: {fileID: 8563723726064187730, guid: eb3773303a12ff94b99a08e13222f0b7, type: 3}
-  pitCollider: {fileID: 875122119284525189}
-  shatterShakeForce: 0.12
 --- !u!114 &7517548616685359731
 MonoBehaviour:
   m_ObjectHideFlags: 0

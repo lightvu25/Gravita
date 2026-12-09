@@ -907,7 +907,10 @@ public class MazeRunnerService : MonoBehaviour
             {
                 ActiveSession.RecordRoomCleared();
                 if (player != null)
+                {
+                    player.HaltAt(room.GoalWorldPosition, requireFreshInput: false);
                     player.Freeze();
+                }
                 if (GameInput.Instance != null)
                     GameInput.Instance.SetInputsEnabled(true);
 
@@ -916,7 +919,7 @@ public class MazeRunnerService : MonoBehaviour
                 HasLastRunSummary = true;
                 LastRunSummary = summary;
 
-                flowController?.CompleteRunnerMode(room.GoalWorldPosition);
+                flowController?.CompleteRunnerMode();
                 OnRunEnded?.Invoke(summary);
                 OnAnyRunEnded?.Invoke(summary);
                 return;

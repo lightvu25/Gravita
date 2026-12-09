@@ -12,7 +12,7 @@ GameObject:
   - component: {fileID: 2824866901320647768}
   - component: {fileID: 4593986363141973583}
   - component: {fileID: 7354489063775909704}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: WallImpactBreak
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -4860,9 +4860,9 @@ ParticleSystemRenderer:
   m_AutoUVMaxAngle: 89
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: 0
-  m_SortingLayer: 0
-  m_SortingOrder: 50
+  m_SortingLayerID: 523088087
+  m_SortingLayer: 2
+  m_SortingOrder: 1
   m_MaskInteraction: 0
   m_RenderMode: 0
   m_MeshDistribution: 0

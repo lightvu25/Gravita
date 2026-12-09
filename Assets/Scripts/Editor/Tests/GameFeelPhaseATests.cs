@@ -688,6 +688,110 @@ public class GameFeelPhaseATests
         Assert.Greater(player.transform.position.x, crackedCenter.x + 0.5f, "Player must continue sliding past the broken CrackedBlock.");
     }
 
+    [Test]
+    public void PlayerMovement_1x1BodyInOneTileCorridor_NeverOscillatesOrTunnelsThroughWalls()
+    {
+        // Build a 1-tile-wide L-corridor (mirroring Level_006 top-left stem & top bar):
+        // walkable cells: (1,1)..(1,5) vertical 1-tile corridor, (1,5)..(5,5) horizontal 1-tile corridor.
+        int wallLayer = LayerMask.NameToLayer("Wall");
+        Assert.GreaterOrEqual(wallLayer, 0);
+
+        var tempTile = ScriptableObject.CreateInstance<Tile>();
+        tempTile.colliderType = Tile.ColliderType.Grid;
+        tempAssets.Add(tempTile);
+
+        var gridGo = Track(new GameObject("CorridorJitterTestGrid"));
+        gridGo.transform.position = ArenaOrigin;
+        var grid = gridGo.AddComponent<Grid>();
+        grid.cellSize = new Vector3(1f, 1f, 0f);
+
+        var wallGo = new GameObject("WallTilemap");
+        wallGo.layer = wallLayer;
+        wallGo.transform.SetParent(gridGo.transform, false);
+        var tm = wallGo.AddComponent<Tilemap>();
+        wallGo.AddComponent<TilemapRenderer>();
+        var tmCol = wallGo.AddComponent<TilemapCollider2D>();
+        tmCol.compositeOperation = Collider2D.CompositeOperation.Merge;
+        var wallRb = wallGo.AddComponent<Rigidbody2D>();
+        wallRb.bodyType = RigidbodyType2D.Static;
+        var composite = wallGo.AddComponent<CompositeCollider2D>();
+        composite.geometryType = CompositeCollider2D.GeometryType.Polygons;
+
+        for (int x = 0; x <= 6; x++)
+        {
+            for (int y = 0; y <= 6; y++)
+            {
+                bool walkable = (x == 1 && y >= 1 && y <= 5) || (y == 5 && x >= 1 && x <= 5);
+                if (!walkable)
+                    tm.SetTile(new Vector3Int(x, y, 0), tempTile);
+            }
+        }
+        tm.RefreshAllTiles();
+        tmCol.ProcessTilemapChanges();
+        composite.GenerateGeometry();
+        Physics2D.SyncTransforms();
+
+        PlayerMovement player = CreateTestPlayer(CellCenter(1, 4), speed: 30f);
+        player.GetComponent<BoxCollider2D>().size = Vector2.one;
+        var playerRb = player.GetComponent<Rigidbody2D>();
+        Physics2D.SyncTransforms();
+
+        // 1. Slide DOWN to dead-end (1,1) and idle for 15 ticks — must never oscillate horizontally
+        player.QueueDirection(Vector2.down);
+        for (int i = 0; i < 20; i++)
+        {
+            player.SimulateStep(Dt);
+            Physics2D.Simulate(Dt);
+        }
+        Assert.IsFalse(player.IsMoving, "Player must stop cleanly at bottom of 1-tile corridor.");
+        Vector2 settledBottom = playerRb.position;
+        for (int i = 0; i < 15; i++)
+        {
+            player.SimulateStep(Dt);
+            Physics2D.Simulate(Dt);
+            Assert.LessOrEqual(Vector2.Distance(settledBottom, playerRb.position), 0.001f,
+                "1x1 player resting in a 1-tile corridor must not jitter/oscillate.");
+        }
+
+        // 2. Slide UP to top-left corner (1,5) — must stop cleanly without tunneling through top wall or staying KineticRam
+        player.QueueDirection(Vector2.up);
+        for (int i = 0; i < 30; i++)
+        {
+            player.SimulateStep(Dt);
+            Physics2D.Simulate(Dt);
+        }
+        Assert.IsFalse(player.IsMoving, "Player must stop cleanly at top-left corner instead of tunneling/oscillating.");
+        Assert.AreEqual(CellCenter(1, 5).x, playerRb.position.x, 0.02f);
+        Assert.AreEqual(CellCenter(1, 5).y, playerRb.position.y, 0.02f);
+        Vector2 settledTopLeft = playerRb.position;
+        for (int i = 0; i < 15; i++)
+        {
+            player.SimulateStep(Dt);
+            Physics2D.Simulate(Dt);
+            Assert.LessOrEqual(Vector2.Distance(settledTopLeft, playerRb.position), 0.001f,
+                "1x1 player resting at top-left corner must not oscillate.");
+        }
+
+        // 3. Slide RIGHT to top-right dead-end (5,5) and idle — must not oscillate at corner either
+        player.QueueDirection(Vector2.right);
+        for (int i = 0; i < 30; i++)
+        {
+            player.SimulateStep(Dt);
+            Physics2D.Simulate(Dt);
+        }
+        Assert.IsFalse(player.IsMoving);
+        Assert.AreEqual(CellCenter(5, 5).x, playerRb.position.x, 0.02f);
+        Assert.AreEqual(CellCenter(5, 5).y, playerRb.position.y, 0.02f);
+        Vector2 settledTopRight = playerRb.position;
+        for (int i = 0; i < 15; i++)
+        {
+            player.SimulateStep(Dt);
+            Physics2D.Simulate(Dt);
+            Assert.LessOrEqual(Vector2.Distance(settledTopRight, playerRb.position), 0.001f,
+                "1x1 player resting at top-right corner must not oscillate.");
+        }
+    }
+
     private void BuildWallBoxArena(int width, int height)
     {
         int wallLayer = LayerMask.NameToLayer("Wall");

@@ -22,7 +22,7 @@ public static class GameHaptics
     /// <summary>Minimum unscaled seconds between any two non-Death haptic pulses.</summary>
     public const float GlobalMinGapSeconds = 0.03f;
 
-    private const int EventCount = 14;
+    private const int EventCount = 15;
 
     private static readonly float[] EventCooldownSeconds = new float[EventCount]
     {
@@ -40,6 +40,7 @@ public static class GameHaptics
         0.12f, // CloseCall
         0.08f, // StarCollect
         0.06f, // FloorCrack
+        0.15f, // GoalReached
     };
 
     private static readonly float[] lastEventPlayTimes = new float[EventCount];
@@ -179,6 +180,7 @@ public static class GameHaptics
         return hapticEvent switch
         {
             HapticEvent.Death            => 4,
+            HapticEvent.GoalReached      => 3,
             HapticEvent.CruiseImpact     => 3,
             HapticEvent.KineticRamImpact => 3,
             HapticEvent.WallImpact       => 2,

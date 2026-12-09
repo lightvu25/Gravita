@@ -1007,7 +1007,7 @@ Tilemap:
     m_Data: {fileID: 222961166, guid: 8cbb0769938083d4295071223a967415, type: 3}
   - serializedVersion: 2
     m_RefCount: 1
-    m_Data: {fileID: 4645692272409869894, guid: 608277ef713546d45a5240b499f4a7ca, type: 3}
+    m_Data: {fileID: -215697007, guid: 30c001b02a237164dbfdee7c0984999f, type: 3}
   - serializedVersion: 2
     m_RefCount: 3
     m_Data: {fileID: -900595565, guid: 8cbb0769938083d4295071223a967415, type: 3}
@@ -3458,7 +3458,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3961120054004467340, guid: dca1f75992fdab644a9a58ea540ebcf2, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 4.2
+      value: 4.5
       objectReference: {fileID: 0}
     - target: {fileID: 3961120054004467340, guid: dca1f75992fdab644a9a58ea540ebcf2, type: 3}
       propertyPath: m_LocalPosition.z

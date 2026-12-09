@@ -152,7 +152,7 @@ BoxCollider2D:
   m_CallbackLayers:
     serializedVersion: 2
     m_Bits: 4294967295
-  m_IsTrigger: 0
+  m_IsTrigger: 1
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
@@ -186,9 +186,6 @@ MonoBehaviour:
   visualRenderer: {fileID: 6787468349214917308}
   collectSfx: {fileID: 8300000, guid: 13db4d7be8fd0564db7a862d800b8d82, type: 3}
   collectSfxVolume: 1
-  collectParticlePrefab: {fileID: 0}
-  collectAnimationPrefab: {fileID: 7293648791584052218, guid: 0b469c3933d29524b8f9e5b38bca4f15, type: 3}
-  collectAnimationStateName: 
 --- !u!114 &5526681562828486506
 MonoBehaviour:
   m_ObjectHideFlags: 0

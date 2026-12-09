@@ -280,6 +280,7 @@ public class HapticsTests
         Assert.AreEqual(MOST_HapticFeedback.HapticTypes.Selection,    MostHapticsBackend.MapPreset(HapticEvent.CloseCall));
         Assert.AreEqual(MOST_HapticFeedback.HapticTypes.MediumImpact, MostHapticsBackend.MapPreset(HapticEvent.StarCollect));
         Assert.AreEqual(MOST_HapticFeedback.HapticTypes.Selection,    MostHapticsBackend.MapPreset(HapticEvent.FloorCrack));
+        Assert.AreEqual(MOST_HapticFeedback.HapticTypes.Success,      MostHapticsBackend.MapPreset(HapticEvent.GoalReached));
     }
 
     [Test]
@@ -435,6 +436,66 @@ public class HapticsTests
             new[] { HapticEvent.GravityAnchor, HapticEvent.GravityAnchor },
             backend.PlayedEvents,
             "BrakeTile must emit one GravityAnchor haptic per approved Q4.");
+    }
+
+    [Test]
+    public void LevelExit_InDeadEndCorridor_StopsCleanlyAtGoalCenterAndFiresSingleGoalReachedHaptic()
+    {
+        string[] map =
+        {
+            "#######",
+            "#.....#",
+            "#######",
+        };
+        BuildAsciiWallTilemap(map);
+
+        var rootGo = Track(new GameObject("GoalTestLevelRoot"));
+        var levelRoot = rootGo.AddComponent<LevelRoot>();
+
+        Vector2 exitCenter = CellCenter(5, 1);
+        var exitGo = new GameObject("TestExit");
+        exitGo.transform.SetParent(rootGo.transform, false);
+        exitGo.transform.position = exitCenter;
+        var exitCol = exitGo.AddComponent<BoxCollider2D>();
+        exitCol.size = Vector2.one;
+        exitCol.isTrigger = true;
+        var exit = exitGo.AddComponent<LevelExit>();
+
+        levelRoot.RebuildCachedElements();
+        int exitReachedCount = 0;
+        levelRoot.OnExitReached += reached =>
+        {
+            if (reached == exit)
+                exitReachedCount++;
+        };
+
+        Physics2D.SyncTransforms();
+
+        PlayerMovement player = CreateTestPlayerWithHaptics(CellCenter(1, 1), speed: 30f);
+        var playerCol = player.GetComponent<BoxCollider2D>();
+        playerCol.size = Vector2.one;
+        Physics2D.SyncTransforms();
+
+        player.QueueDirection(Vector2.right);
+        for (int i = 0; i < 30; i++)
+        {
+            fakeUnscaledTime += Dt;
+            player.SimulateStep(Dt);
+            Physics2D.Simulate(Dt);
+            Physics2D.SyncTransforms();
+            if (i > 0 && !player.IsMoving)
+                break;
+        }
+
+        Assert.AreEqual(1, exitReachedCount, "Sliding into dead-end LevelExit must complete the exit once at full speed.");
+        Assert.IsFalse(player.IsMoving, "Player must halt inside the Goal cell.");
+        Assert.IsFalse(player.WasLastStopWallImpact, "Dead-end LevelExit must resolve before wall impact so player stays still for the Goal cutscene.");
+        Assert.LessOrEqual(Vector2.Distance(player.transform.position, exitCenter), 0.005f, "Player must settle cleanly at the Goal cell center.");
+        Assert.AreEqual(1f, Time.timeScale, 0.0001f, "Reaching Goal must never slow Time.timeScale.");
+        CollectionAssert.AreEqual(
+            new[] { HapticEvent.GoalReached },
+            backend.PlayedEvents,
+            "Entering Goal must emit a single subtle GoalReached haptic (without spurious wall impact).");
     }
 
     [Test]

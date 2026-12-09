@@ -57,6 +57,7 @@ public sealed class MostHapticsBackend : IHapticsBackend
             HapticEvent.CloseCall        => MOST_HapticFeedback.HapticTypes.Selection,
             HapticEvent.StarCollect      => MOST_HapticFeedback.HapticTypes.MediumImpact,
             HapticEvent.FloorCrack       => MOST_HapticFeedback.HapticTypes.Selection,
+            HapticEvent.GoalReached      => MOST_HapticFeedback.HapticTypes.Success,
             _                            => MOST_HapticFeedback.HapticTypes.LightImpact,
         };
     }

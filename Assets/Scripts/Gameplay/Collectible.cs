@@ -69,11 +69,6 @@ public class Collectible : MonoBehaviour, IPlayerInteractable
             visualRenderer = GetComponentInChildren<SpriteRenderer>();
 
         triggerCollider = GetComponent<Collider2D>();
-        if (triggerCollider != null && !triggerCollider.isTrigger)
-        {
-            Debug.LogWarning($"[Collectible] '{name}': Collider2D must be a trigger. Setting isTrigger = true.", this);
-            triggerCollider.isTrigger = true;
-        }
     }
 
     private void OnTriggerEnter2D(Collider2D other)
@@ -188,10 +183,7 @@ public class Collectible : MonoBehaviour, IPlayerInteractable
         if (triggerCollider == null)
             triggerCollider = GetComponent<Collider2D>();
         if (triggerCollider != null)
-        {
-            triggerCollider.isTrigger = true;
             triggerCollider.enabled = true;
-        }
         gameObject.SetActive(true);
     }
 
